@@ -1,0 +1,2783 @@
+<!DOCTYPE html>
+<!-- Файл собран скриптом scripts/build.py из исходников в src/. Не редактировать вручную: изменения будут потеряны при следующей сборке. -->
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Металлоконструкции</title>
+  <style>
+/* Металлоконструкции: оформление окна (004-ui.md). Внешних ресурсов нет (001, C3). */
+
+:root {
+  --bg: #f3f5f7; /* фон вьюпорта — должен совпадать с фоном вьюпорта в js/view/renderer.js */
+  --panel-bg: #ffffff;
+  --border: #d5dbe2;
+  --text: #1f2933;
+  --muted: #616e7c;
+  --accent: #2563eb;
+  --danger: #b42318;
+  --warn-bg: #fef3c7;
+  --warn-text: #7c4a03;
+  --panel-width: 320px;
+  font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  font-size: 14px;
+  color: var(--text);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { min-width: 1280px; } /* 004, L4 */
+button { font: inherit; color: inherit; }
+
+/* --- Кнопки ---------------------------------------------------------------- */
+
+.btn {
+  padding: 5px 14px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+  white-space: nowrap;
+}
+.btn:hover { background: #f0f3f6; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-primary:hover { background: #1d4ed8; }
+.btn-small { padding: 2px 10px; font-size: 13px; }
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-size: 16px;
+  line-height: 1;
+}
+.icon-btn:hover { background: #e6ebf1; }
+
+/* --- Компоновка окна (004, L1, L3–L5) --------------------------------------- */
+
+.app { display: flex; flex-direction: column; height: 100vh; }
+.workspace { flex: 1; display: flex; min-height: 0; }
+.main { flex: 1; display: flex; flex-direction: column; min-width: 300px; min-height: 0; }
+
+/* --- Меню (004, L2) --------------------------------------------------------- */
+
+.menubar {
+  display: flex;
+  align-items: stretch;
+  height: 32px;
+  padding: 0 4px;
+  background: var(--panel-bg);
+  border-bottom: 1px solid var(--border);
+  user-select: none;
+}
+.menu { position: relative; display: flex; }
+.menu-btn { padding: 0 10px; border: 0; background: none; }
+.menu-btn:hover, .menu.open .menu-btn { background: #e6ebf1; }
+.menu-popup {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 50;
+  min-width: 220px;
+  padding: 4px 0;
+  background: #fff;
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
+}
+.menu.open .menu-popup { display: block; }
+.menu-popup button {
+  display: block;
+  width: 100%;
+  padding: 6px 28px 6px 30px;
+  border: 0;
+  background: none;
+  text-align: left;
+  white-space: nowrap;
+}
+.menu-popup button:hover:not(:disabled) { background: var(--accent); color: #fff; }
+.menu-popup button:disabled { color: #9aa5b1; }
+.menu-popup button[aria-current="true"]::before {
+  content: "●";
+  margin-left: -15px;
+  margin-right: 7px;
+  font-size: 9px;
+  vertical-align: 1.5px;
+}
+.menu-sep { height: 1px; margin: 4px 0; background: var(--border); }
+
+/* --- Вьюпорт (004, разд. 4) ------------------------------------------------- */
+
+.viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+#view-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+#view-canvas.dragging { cursor: grabbing; }
+.view-reset { position: absolute; right: 12px; bottom: 12px; }
+
+.badge-stale {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  border: 1px solid #f3d27a;
+  border-radius: 4px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  pointer-events: none;
+}
+.badge-inline {
+  padding: 1px 8px;
+  border-radius: 3px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 12px;
+}
+
+/* --- Таблица материалов (004, L5) ------------------------------------------- */
+
+.materials { flex: none; background: var(--panel-bg); }
+.materials-header { display: flex; align-items: center; gap: 10px; padding: 4px 8px 4px 12px; }
+.materials-title { flex: 1; font-weight: 600; }
+.materials-body { max-height: 210px; overflow: auto; }
+.materials-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.materials-table th, .materials-table td {
+  padding: 4px 12px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+.materials-table th { color: var(--muted); font-weight: 600; }
+.materials-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.materials-table tfoot td { font-weight: 600; background: #f7f9fb; }
+.materials-table tr.grand td { background: #eef2f6; }
+.materials-empty { color: var(--muted); }
+
+/* --- Правая панель (004, разд. 5) ------------------------------------------- */
+
+.sidebar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  width: var(--panel-width);
+  min-height: 0;
+  background: var(--panel-bg);
+  border-left: 1px solid var(--border);
+}
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 4px 12px;
+  border-bottom: 1px solid var(--border);
+  font-weight: 600;
+}
+.sidebar-body { flex: 1; overflow-y: auto; padding: 10px 12px 16px; }
+.panel-section { margin-bottom: 12px; }
+.panel-title {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.toggle { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.toggle input { margin: 0; }
+
+.param-group-title { margin: 10px 0 6px; font-size: 13px; font-weight: 600; }
+.param-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px 10px; }
+.field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.field-wide { grid-column: 1 / -1; }
+.field label { color: var(--muted); font-size: 12px; }
+.field-control { display: flex; align-items: center; gap: 6px; }
+.field-input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+}
+.field-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+select.field-input { padding-right: 4px; }
+input.field-input { text-align: right; }
+.field.invalid .field-input { border-color: var(--danger); }
+.field-error { color: var(--danger); font-size: 11px; }
+.unit { flex: none; color: var(--muted); font-size: 12px; }
+
+.sidebar-resizer { flex: none; z-index: 5; width: 6px; margin-left: -3px; cursor: col-resize; }
+.sidebar-resizer:hover { background: rgba(37, 99, 235, 0.4); }
+.side-strip {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 26px;
+  padding-top: 4px;
+  background: var(--panel-bg);
+  border-left: 1px solid var(--border);
+}
+
+/* --- Диалоги (004, разд. 6) ------------------------------------------------- */
+
+.dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 23, 42, 0.35);
+}
+.dialog {
+  display: flex;
+  flex-direction: column;
+  min-width: 440px;
+  max-width: 560px;
+  max-height: 80vh;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 18px 48px rgba(15, 23, 42, 0.3);
+}
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px 8px 18px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.dialog-body { padding: 0 18px 8px; overflow: auto; }
+.dialog-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 18px 16px; }
+.dialog-footer .push-left { margin-right: auto; }
+
+.dialog-text { margin: 0 0 8px; color: var(--muted); }
+.dialog-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.text-input {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font: inherit;
+}
+.text-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.text-input.invalid { border-color: var(--danger); }
+.dialog-error { min-height: 18px; margin: 8px 0 0; color: var(--danger); font-size: 13px; }
+
+.dialog-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: var(--warn-bg);
+}
+.dialog-notice span { flex: 1; }
+
+.config-list { max-height: 300px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; }
+.config-item { display: flex; align-items: center; gap: 8px; padding: 5px 10px; }
+.config-item + .config-item { border-top: 1px solid var(--border); }
+.config-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.config-item.current .config-name { font-weight: 600; }
+.config-type { color: var(--muted); font-size: 12px; }
+.config-empty { padding: 16px; color: var(--muted); text-align: center; }
+
+.about-name { margin: 0 0 2px; font-size: 18px; font-weight: 600; }
+.about-version { margin: 0 0 10px; color: var(--muted); }
+.about p { margin: 0 0 8px; }
+.about-note { color: var(--muted); font-size: 13px; }
+</style>
+  <style>
+/* Печатная версия (004-ui.md, F4): вид конструкции и таблица материалов;
+   меню и правая панель не печатаются. */
+
+@media print {
+  @page { margin: 12mm; }
+
+  html, body { height: auto; }
+  body { min-width: 0; }
+
+  .menubar, .sidebar, .sidebar-resizer, .side-strip,
+  .view-reset, .badge-stale, .badge-inline, .dialog-overlay,
+  .materials-header .icon-btn { display: none !important; }
+
+  .app, .workspace, .main { display: block; height: auto; }
+  .viewport { background: #fff; border: 0; }
+  /* Пропорции картинки сохраняются независимо от печатаемой ширины */
+  #view-canvas { width: 100%; height: auto; }
+
+  .materials { border-top: 2px solid #000; break-inside: avoid; }
+  .materials-header { padding: 8px 0 4px; }
+  .materials .materials-body { display: block !important; max-height: none; overflow: visible; }
+  .materials-table th { position: static; }
+  .materials-table tfoot td { background: #f0f0f0; }
+}
+</style>
+</head>
+<body>
+  <div class="app">
+<nav class="menubar" id="menubar" aria-label="Главное меню">
+  <div class="menu" data-menu>
+    <button type="button" class="menu-btn" aria-haspopup="menu" aria-expanded="false">Файл</button>
+    <div class="menu-popup" role="menu">
+      <button type="button" role="menuitem" data-action="open">Открыть</button>
+      <button type="button" role="menuitem" data-action="save">Сохранить</button>
+      <button type="button" role="menuitem" data-action="save-as">Сохранить как</button>
+      <div class="menu-sep"></div>
+      <button type="button" role="menuitem" data-action="print">Печать</button>
+      <div class="menu-sep"></div>
+      <button type="button" role="menuitem" data-action="exit">Выход</button>
+    </div>
+  </div>
+  <div class="menu" data-menu>
+    <button type="button" class="menu-btn" aria-haspopup="menu" aria-expanded="false">Конструкции</button>
+    <div class="menu-popup" role="menu" id="menu-types"></div>
+  </div>
+  <button type="button" class="menu-btn" data-action="about">О программе</button>
+</nav>
+    <div class="workspace">
+      <main class="main">
+        <section class="viewport" id="viewport">
+          <canvas id="view-canvas"></canvas>
+          <div class="badge-stale" id="badge-stale" hidden>Конфигурация неактуальна — исправьте выделенные поля</div>
+          <button type="button" class="btn view-reset" id="btn-reset-view">Сброс вида</button>
+        </section>
+<section class="materials" id="materials">
+  <header class="materials-header">
+    <span class="materials-title">Материалы и детали</span>
+    <span class="badge-inline" id="badge-stale-table" hidden>Конфигурация неактуальна</span>
+    <button type="button" class="icon-btn" id="btn-toggle-materials" title="Свернуть таблицу" aria-expanded="true" aria-controls="materials-body">▾</button>
+  </header>
+  <div class="materials-body" id="materials-body">
+    <table class="materials-table">
+      <thead>
+        <tr>
+          <th>Наименование</th>
+          <th>Материал</th>
+          <th class="num">Длина / размер, мм</th>
+          <th class="num">Кол-во</th>
+          <th class="num">Всего</th>
+          <th class="num">Масса, кг</th>
+        </tr>
+      </thead>
+      <tbody id="materials-rows"></tbody>
+      <tfoot id="materials-totals"></tfoot>
+    </table>
+  </div>
+</section>
+      </main>
+      <div class="sidebar-resizer" id="panel-resizer" title="Изменить ширину панели"></div>
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-header">
+    <span>Параметры</span>
+    <button type="button" class="icon-btn" id="btn-collapse-panel" title="Свернуть панель" aria-label="Свернуть панель">‹</button>
+  </div>
+  <div class="sidebar-body">
+    <section class="panel-section">
+      <h3 class="panel-title">Общие настройки</h3>
+      <label class="toggle"><input type="checkbox" id="opt-dimensions"><span>Показать размеры</span></label>
+      <label class="toggle"><input type="checkbox" id="opt-nonmetal" checked><span>Показать неметаллические части</span></label>
+    </section>
+    <section class="panel-section" id="type-params">
+      <h3 class="panel-title">Частные настройки</h3>
+    </section>
+  </div>
+</aside>
+      <div class="side-strip" id="side-strip" hidden>
+        <button type="button" class="icon-btn" id="btn-expand-panel" title="Развернуть панель" aria-label="Развернуть панель">›</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialog-overlay" id="dialog-overlay" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+      <div class="dialog-header">
+        <span id="dialog-title"></span>
+        <button type="button" class="icon-btn" id="dialog-close" title="Закрыть" aria-label="Закрыть">×</button>
+      </div>
+      <div class="dialog-body" id="dialog-body"></div>
+      <div class="dialog-footer" id="dialog-footer"></div>
+    </div>
+  </div>
+  <input type="file" id="file-import" accept=".json,application/json" hidden>
+
+  <script>
+// Метаданные приложения (004-ui.md, MN3 — окно «О программе»).
+window.MC = window.MC || {};
+
+MC.meta = {
+  name: 'Металлоконструкции',
+  version: '0.1.0',
+  description: 'Конструирование металлоконструкций и расчёт материалов на их изготовление.',
+  offlineNote: 'Приложение работает без установки и без доступа в интернет. Конфигурации хранятся локально в вашем браузере.',
+};
+</script>
+  <script>
+// Вспомогательные функции для построения интерфейса.
+(function () {
+  'use strict';
+
+  MC.dom = {
+    // el('button', 'btn btn-primary', 'Сохранить')
+    el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    },
+
+    button(label, className, onClick) {
+      const node = MC.dom.el('button', className, label);
+      node.type = 'button';
+      node.addEventListener('click', onClick);
+      return node;
+    },
+
+    $(id) {
+      return document.getElementById(id);
+    },
+  };
+})();
+</script>
+  <script>
+// Операции с 3D-векторами (координаты CS1: X — ширина, Y — глубина, Z — высота, мм).
+(function () {
+  'use strict';
+
+  MC.vec = {
+    add(a, b) {
+      return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+    },
+
+    dot(a, b) {
+      return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    },
+
+    unit(a) {
+      const length = Math.hypot(a[0], a[1], a[2]) || 1;
+      return [a[0] / length, a[1] / length, a[2] / length];
+    },
+  };
+})();
+</script>
+  <script>
+// Каталог материалов: трубы и листовые материалы (002-functional.md, MA1–MA3).
+// Новые опции добавляются сюда, а затем включаются в список опций типа конструкции.
+(function () {
+  'use strict';
+
+  const STEEL_DENSITY = 7850; // кг/м³
+
+  // Трубы. Размеры — в мм.
+  const tubes = {
+    'sq10x10x1.5': { shape: 'square', a: 10, t: 1.5 },
+    'sq10x10x2': { shape: 'square', a: 10, t: 2 },
+    'rt20x10x1.5': { shape: 'rect', a: 20, b: 10, t: 1.5 },
+    'rt20x10x2': { shape: 'rect', a: 20, b: 10, t: 2 },
+  };
+
+  // Листовые материалы.
+  const sheets = {
+    osb: { title: 'ОСП', density: 650 },
+    plywood: { title: 'Фанера', density: 680 },
+  };
+
+  function tube(code) {
+    return typeof code === 'string' && Object.prototype.hasOwnProperty.call(tubes, code) ? tubes[code] : null;
+  }
+
+  function sheet(code) {
+    return typeof code === 'string' && Object.prototype.hasOwnProperty.call(sheets, code) ? sheets[code] : null;
+  }
+
+  // Площадь сечения, мм² (002, MA2).
+  function sectionArea(item) {
+    const inner = item.a - 2 * item.t;
+    if (item.shape === 'square') return item.a * item.a - inner * inner;
+    if (item.shape === 'rect') return item.a * item.b - inner * (item.b - 2 * item.t);
+    return Math.PI * item.t * (item.d - item.t);
+  }
+
+  function sizeLabel(item) {
+    if (item.shape === 'round') return `⌀${item.d}×${item.t}`;
+    return `${item.a}×${item.b || item.a}×${item.t}`;
+  }
+
+  MC.catalog = {
+    STEEL_DENSITY,
+
+    tube,
+    tubeTitle(code) {
+      const item = tube(code);
+      if (!item) return String(code);
+      const shape = { square: 'Квадратная труба', rect: 'Прямоугольная труба', round: 'Круглая труба' }[item.shape];
+      return `${shape} ${sizeLabel(item)}`;
+    },
+    tubeShortName(code) {
+      const item = tube(code);
+      return item ? `труба ${sizeLabel(item)}` : String(code);
+    },
+    // Масса одного метра трубы, кг (002, MA2).
+    tubeMassPerMeter(code) {
+      return sectionArea(tube(code)) * 1e-6 * STEEL_DENSITY;
+    },
+
+    sheet,
+    sheetTitle(code) {
+      const item = sheet(code);
+      return item ? item.title : String(code);
+    },
+    // Масса листа, кг (002, MA3): площадь в м², толщина в мм. Приводится к числу явно.
+    sheetMass(code, areaM2, thicknessMm) {
+      return sheet(code).density * Number(areaM2) * (Number(thicknessMm) / 1000);
+    },
+  };
+})();
+</script>
+  <script>
+// Геометрические примитивы, которыми тип конструкции описывает модель (002, TC4).
+// Каждый примитив умеет отдавать грани — выпуклые многоугольники с внешней нормалью.
+(function () {
+  'use strict';
+
+  // Знаки полудиагоналей углов параллелепипеда: обход против часовой стрелки при взгляде снаружи.
+  const FACES = [
+    [[1, -1, -1], [1, 1, -1], [1, 1, 1], [1, -1, 1]], // +x
+    [[-1, 1, -1], [-1, -1, -1], [-1, -1, 1], [-1, 1, 1]], // -x
+    [[-1, 1, -1], [-1, 1, 1], [1, 1, 1], [1, 1, -1]], // +y
+    [[-1, -1, 1], [-1, -1, -1], [1, -1, -1], [1, -1, 1]], // -y
+    [[-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]], // +z
+    [[1, -1, -1], [-1, -1, -1], [-1, 1, -1], [1, 1, -1]], // -z
+  ];
+  const NORMALS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+
+  // Короб — параллелепипед со сторонами, параллельными осям координат: от min до max (мм, CS1).
+  // Свойства элемента: material — 'metal' | 'nonmetal' (004, R2.2), color — базовый цвет [r, g, b].
+  // Координаты приводятся к числу явно: тип конструкции передаёт сюда значения из полей ввода,
+  // а строка в координате (например '4010' вместо 4010) незаметно искажает модель.
+  function box(min, max, props) {
+    return Object.assign({ kind: 'box', min: min.map(Number), max: max.map(Number) }, props);
+  }
+
+  function faces(item) {
+    const mn = item.min;
+    const mx = item.max;
+    return FACES.map((signs, index) => ({
+      n: NORMALS[index],
+      pts: signs.map((s) => [s[0] > 0 ? mx[0] : mn[0], s[1] > 0 ? mx[1] : mn[1], s[2] > 0 ? mx[2] : mn[2]]),
+    }));
+  }
+
+  // Габариты набора элементов.
+  function bounds(elements) {
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (const item of elements) {
+      for (let i = 0; i < 3; i++) {
+        if (item.min[i] < min[i]) min[i] = item.min[i];
+        if (item.max[i] > max[i]) max[i] = item.max[i];
+      }
+    }
+    return elements.length ? { min, max } : null;
+  }
+
+  MC.geom = { box, faces, bounds };
+})();
+</script>
+  <script>
+// Разбор и проверка параметров по описанию типа (002, TC2–TC3).
+// Введённые значения хранятся строками (raw); валидные — в values, где числовые
+// параметры всегда имеют тип number, булевы — boolean. Приведение к числу
+// выполняется явно и только в toNumber() — через него проходят поля ввода,
+// списки, JSON и хранилище. Параметры могут быть динамическими: их набор
+// зависит от значений (type.dynamicParams(values)), и условно видимыми
+// (param.visibleIf(values)) — скрытое поле не проверяется и не мешает модели.
+(function () {
+  'use strict';
+
+  // Статические параметры типа.
+  function allParams(type) {
+    return type.groups.flatMap((group) => group.params);
+  }
+
+  // Полный список параметров для набора значений: статические + динамические.
+  function paramList(type, values) {
+    const staticList = allParams(type);
+    if (!type.dynamicParams || !values) return staticList;
+    return staticList.concat(type.dynamicParams(values));
+  }
+
+  // Числовой параметр: поле типа number или список с number: true (например толщина 8 / 10 / 13).
+  function isNumeric(param) {
+    return param.type === 'number' || param.number === true;
+  }
+
+  // Значения по умолчанию в виде введённых строк.
+  function defaults(type) {
+    const raw = {};
+    for (const param of allParams(type)) raw[param.code] = String(param.def);
+    return raw;
+  }
+
+  // Десятичное число с точкой или запятой; иначе NaN (003, V8).
+  function parseNumber(text) {
+    const s = text.trim().replace(',', '.');
+    if (!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(s)) return NaN;
+    return Number(s);
+  }
+
+  // Явное приведение к числу значения, пришедшего извне: число проходит как есть,
+  // строка разбирается как десятичное число, всё остальное (null, объект, булево) — NaN.
+  function toNumber(value) {
+    if (typeof value === 'number') return value;
+    if (typeof value !== 'string') return NaN;
+    return parseNumber(value);
+  }
+
+  function checkNumber(param, text, value) {
+    if (text.trim() === '') return 'Введите значение';
+    if (Number.isNaN(value)) return 'Введите число';
+    if (param.integer && !Number.isInteger(value)) return 'Введите целое число';
+    if (param.min !== undefined) {
+      if (param.minStrict ? value <= param.min : value < param.min) {
+        return param.minStrict ? `Значение должно быть больше ${param.min}` : `Значение должно быть не меньше ${param.min}`;
+      }
+    }
+    if (param.max !== undefined && value > param.max) return `Значение должно быть не больше ${param.max}`;
+    return null;
+  }
+
+  // Разбирает один параметр. hidden — поле скрыто: ошибки не сообщаются, вместо
+  // невалидного значения подставляется значение по умолчанию, чтобы набор values
+  // оставался полным (геометрия читает все коды независимо от видимости).
+  function parseOne(param, text, hidden) {
+    if (param.type === 'boolean') return { value: text === 'true' };
+    if (param.type === 'select') {
+      if (param.options.some((option) => option.value === text)) {
+        return { value: param.number ? toNumber(text) : text };
+      }
+      return hidden ? { value: String(param.def) } : { error: 'Выберите значение из списка' };
+    }
+    const value = toNumber(text);
+    const error = checkNumber(param, text, value);
+    if (!error) return { value };
+    return hidden ? { value: Number(param.def) } : { error };
+  }
+
+  // Возвращает { ok, values, errors }, где errors — код параметра → текст ошибки.
+  function parse(type, raw) {
+    const values = {};
+    const errors = {};
+    let ok = true;
+
+    const run = (param) => {
+      const rawValue = raw[param.code];
+      const text = rawValue === undefined || rawValue === null ? '' : String(rawValue);
+      const hidden = param.visibleIf ? !param.visibleIf(values) : false;
+      const result = parseOne(param, text, hidden);
+      if (result.error) {
+        errors[param.code] = result.error;
+        ok = false;
+      } else {
+        values[param.code] = result.value;
+      }
+    };
+
+    for (const param of allParams(type)) run(param);
+    // Динамические параметры разбираются после статических: их набор зависит от значений.
+    if (type.dynamicParams) for (const param of type.dynamicParams(values)) run(param);
+
+    // Межполевые правила типа (например 003, V4–V5) — только когда каждое поле разбирается.
+    if (ok) {
+      const extra = type.validate ? type.validate(values) : null;
+      if (extra) {
+        for (const code of Object.keys(extra)) {
+          errors[code] = extra[code];
+          ok = false;
+        }
+      }
+    }
+
+    return { ok, values, errors };
+  }
+
+  MC.params = { allParams, paramList, isNumeric, defaults, parseNumber, toNumber, parse };
+})();
+</script>
+  <script>
+// Доступ к localStorage с безопасным отказом (002, разд. 9; 001, A1–A2).
+// Если хранилище недоступно (запрет в настройках браузера, переполнение), приложение
+// продолжает работать — просто ничего не сохраняет.
+(function () {
+  'use strict';
+
+  let storage = null;
+  try {
+    const probe = 'mc.probe';
+    window.localStorage.setItem(probe, '1');
+    window.localStorage.removeItem(probe);
+    storage = window.localStorage;
+  } catch (error) {
+    storage = null;
+  }
+
+  MC.store = {
+    get available() {
+      return storage !== null;
+    },
+
+    // Читает JSON по ключу; при любой проблеме возвращает fallback.
+    load(key, fallback) {
+      if (!storage) return fallback;
+      try {
+        const text = storage.getItem(key);
+        return text === null ? fallback : JSON.parse(text);
+      } catch (error) {
+        return fallback;
+      }
+    },
+
+    save(key, value) {
+      if (!storage) return false;
+      try {
+        storage.setItem(key, JSON.stringify(value));
+        return true;
+      } catch (error) {
+        return false;
+      }
+    },
+
+    remove(key) {
+      if (!storage) return;
+      try {
+        storage.removeItem(key);
+      } catch (error) {
+        // хранилище недоступно — ничего не делаем
+      }
+    },
+  };
+})();
+</script>
+  <script>
+// Сохранённые конфигурации пользователя — список под именами (002, S2).
+// Запись: { id, name, doc }, где doc — документ в формате 002, S5.
+(function () {
+  'use strict';
+
+  const KEY = 'mc.configs.v1';
+
+  const stored = MC.store.load(KEY, []);
+  // Повреждённое хранилище не должно ломать приложение: оставляем только целые записи.
+  let items = Array.isArray(stored)
+    ? stored.filter((item) => item && typeof item.id === 'string' && typeof item.name === 'string' && item.doc && typeof item.doc === 'object')
+    : [];
+
+  function persist() {
+    MC.store.save(KEY, items);
+  }
+
+  MC.savedConfigs = {
+    list() {
+      return items.slice().sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    },
+
+    get(id) {
+      return items.find((item) => item.id === id) || null;
+    },
+
+    findByName(name) {
+      return items.find((item) => item.name === name) || null;
+    },
+
+    create(name, doc) {
+      const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8), name, doc };
+      items.push(item);
+      persist();
+      return item;
+    },
+
+    update(id, name, doc) {
+      const item = items.find((entry) => entry.id === id);
+      if (!item) return null;
+      item.name = name;
+      item.doc = doc;
+      persist();
+      return item;
+    },
+
+    remove(id) {
+      items = items.filter((item) => item.id !== id);
+      persist();
+    },
+  };
+})();
+</script>
+  <script>
+// Реестр типов конструкций (002-functional.md, T1–T2, контракт TC1–TC5).
+// Тип — модуль с полями:
+//   id, title          — TC1: идентификатор и название
+//   groups             — TC2: секции панели, в них параметры
+//                        { code, title, type: 'number' | 'select', unit, def, ... }
+//                        числовые значения приводятся к number явно (MC.params.toNumber);
+//                        список с числовыми значениями помечается number: true —
+//                        без этого значение останется строкой; параметр может быть
+//                        булевым (type: 'boolean' — флажок) и условно видимым
+//                        (visibleIf(values) — скрытое поле не проверяется)
+//   dynamicParams(v)   — TC2: динамические параметры, набор зависит от значений;
+//                        поле group задаёт секцию панели
+//   validate(values)   — TC3: межполевые правила → { код параметра: текст ошибки }
+//   build(values)      — TC4: { elements, dims } — геометрия и размеры для вьюпорта
+//   detailing(values)  — TC5: { rows } — строки таблицы материалов
+(function () {
+  'use strict';
+
+  const types = new Map();
+
+  function register(type) {
+    for (const field of ['id', 'title', 'groups', 'validate', 'build', 'detailing']) {
+      if (type[field] === undefined) throw new Error(`Тип конструкции «${type.id}»: не задано поле «${field}»`);
+    }
+    if (types.has(type.id)) throw new Error(`Тип конструкции «${type.id}» уже зарегистрирован`);
+    types.set(type.id, type);
+  }
+
+  MC.types = {
+    register,
+
+    get(id) {
+      return types.get(id) || null;
+    },
+
+    list() {
+      return [...types.values()].map((type) => ({ id: type.id, title: type.title }));
+    },
+  };
+})();
+</script>
+  <script>
+// Тип конструкции «Стеллаж» (003-rack.md). Реализует контракт TC1–TC5 из 002-functional.md.
+// Геометрия — по осям труб: габариты W, D, H отсчитываются между осями крайних стоек,
+// рамка полки 2×W + 2×D и настил W×D лежат на этих осях. Полки позиционируются по верху
+// настила; верхняя полка всегда на общей высоте H (003, G3), зазор до неё — производный.
+// Промежутки между промежуточными полками — одно значение или по парам (individualGaps).
+(function () {
+  'use strict';
+
+  // Опции труб для стоек и каркаса полок (003, разд. 2).
+  const TUBES = ['sq10x10x1.5', 'sq10x10x2', 'rt20x10x1.5', 'rt20x10x2'];
+  const DECKS = ['osb', 'plywood'];
+  const DECK_THICKNESSES = [8, 10, 13];
+
+  const COLOR = {
+    upright: [112, 128, 148],
+    frame: [138, 154, 172],
+    osb: [214, 178, 122],
+    plywood: [230, 206, 158],
+  };
+
+  function tubeOptions() {
+    return TUBES.map((code) => ({
+      value: code,
+      label: `${MC.catalog.tubeTitle(code)} · ${MC.catalog.tubeMassPerMeter(code).toFixed(2)} кг/м`,
+    }));
+  }
+
+  // Схема стеллажа (003, G1–G4): k промежутков между стойками, оси стоек по X,
+  // полки по верху настила. Верхняя полка всегда на общей высоте (003, G3),
+  // зазор между ней и предпоследней полкой — производный.
+  function layout(v) {
+    const bays = Math.ceil(v.width / v.uprightStep - 1e-9);
+    const uprightXs = Array.from({ length: bays + 1 }, (_, i) => (v.width * i) / bays);
+    const gaps = stepGaps(v); // промежутки между парами соседних полок, кроме верхней
+    const shelfZs = [v.bottomOffset];
+    for (const gap of gaps) shelfZs.push(shelfZs[shelfZs.length - 1] + gap);
+    shelfZs.push(v.height);
+    return { bays, uprightXs, shelfZs, gaps };
+  }
+
+  // Промежуточные промежутки (003, P6, P13): одно значение или индивидуальные.
+  function stepGaps(v) {
+    const count = Math.max(0, v.shelfCount - 2);
+    if (!v.individualGaps) return Array.from({ length: count }, () => v.shelfGap);
+    return Array.from({ length: count }, (_, i) => v[`shelfGap${i + 1}`]);
+  }
+
+  // Динамические параметры: отдельные расстояния между парами полок (003, P13).
+  // Полей n − 2: зазор до верхней полки остаётся производным (003, G4).
+  function dynamicParams(values) {
+    if (!values.individualGaps) return [];
+    const count = Math.max(0, Math.round(values.shelfCount) - 2);
+    return Array.from({ length: count }, (_, i) =>
+      Object.assign(number(`shelfGap${i + 1}`, `Между полками ${i + 1} и ${i + 2}`, 500, { min: 100 }), { group: 'dimensions' })
+    );
+  }
+
+  // Размер (003, G5): от точки a до точки b, линия размера вынесена на вектор off (мм).
+  function dim(a, b, off, value) {
+    return { a, b, off, text: String(Number(value.toFixed(2))) };
+  }
+
+  function dimensions(v, scheme) {
+    const pad = 0.06 * Math.max(v.width, v.depth, v.height);
+    const dims = [
+      dim([0, 0, 0], [v.width, 0, 0], [0, -2 * pad, 0], v.width), // общая ширина
+      dim([v.width, 0, 0], [v.width, v.depth, 0], [pad, 0, 0], v.depth), // общая глубина
+      dim([v.width, 0, 0], [v.width, 0, v.height], [pad, -2 * pad, 0], v.height), // общая высота
+    ];
+
+    // Фактический шаг стоек (003, G1)
+    for (let i = 0; i < scheme.bays; i++) {
+      dims.push(dim([scheme.uprightXs[i], 0, 0], [scheme.uprightXs[i + 1], 0, 0], [0, -pad, 0], v.width / scheme.bays));
+    }
+
+    // Расстояние от низа до первой полки, промежутки между промежуточными полками
+    // и производный зазор до верхней полки (003, G5)
+    const left = [-pad, 0, 0];
+    if (v.bottomOffset > 0) dims.push(dim([0, 0, 0], [0, 0, v.bottomOffset], left, v.bottomOffset));
+    for (let i = 0; i + 2 < scheme.shelfZs.length; i++) {
+      dims.push(dim([0, 0, scheme.shelfZs[i]], [0, 0, scheme.shelfZs[i + 1]], left, scheme.gaps[i]));
+    }
+    const topGap = v.height - scheme.shelfZs[scheme.shelfZs.length - 2]; // 003, G4
+    dims.push(dim([0, 0, scheme.shelfZs[scheme.shelfZs.length - 2]], [0, 0, v.height], left, topGap));
+    return dims;
+  }
+
+  function build(values) {
+    const v = values;
+    const scheme = layout(v);
+    const upright = MC.catalog.tube(v.uprightMaterial);
+    const frame = MC.catalog.tube(v.shelfFrameMaterial);
+    // Ориентация сечений: у стойки прямоугольной трубы большая сторона — поперёк
+    // длины (по Y), меньшая — вдоль (по X) (003, G2); у деталей каркаса сторона a
+    // стоит вертикально, b — поперёк детали.
+    const upAlongX = Math.min(upright.a, upright.b || upright.a);
+    const upAlongY = Math.max(upright.a, upright.b || upright.a);
+    const frA = frame.a;
+    const frB = frame.b || frame.a;
+    const elements = [];
+
+    // Стойки: два ряда — передний (y = 0) и задний (y = D), от низа до верха (003, G1–G2)
+    for (const x of scheme.uprightXs) {
+      for (const y of [0, v.depth]) {
+        elements.push(
+          MC.geom.box([x - upAlongX / 2, y - upAlongY / 2, 0], [x + upAlongX / 2, y + upAlongY / 2, v.height], {
+            material: 'metal',
+            color: COLOR.upright,
+          })
+        );
+      }
+    }
+
+    // Полки: настил верхом на z, рамка под ним (003, G3); верхняя полка — на общей высоте
+    const edgeXs = [scheme.uprightXs[0], scheme.uprightXs[scheme.uprightXs.length - 1]];
+    for (const z of scheme.shelfZs) {
+      for (const y of [0, v.depth]) {
+        elements.push(MC.geom.box([0, y - frB / 2, z - v.deckThickness - frA], [v.width, y + frB / 2, z - v.deckThickness], { material: 'metal', color: COLOR.frame }));
+      }
+      for (const x of edgeXs) {
+        elements.push(MC.geom.box([x - frB / 2, 0, z - v.deckThickness - frA], [x + frB / 2, v.depth, z - v.deckThickness], { material: 'metal', color: COLOR.frame }));
+      }
+      elements.push(
+        MC.geom.box([0, 0, z - v.deckThickness], [v.width, v.depth, z], { material: 'nonmetal', color: COLOR[v.deckType] })
+      );
+    }
+
+    return { elements, dims: dimensions(v, scheme) };
+  }
+
+  // Строка таблицы материалов — деталь из трубы.
+  function tubeRow(name, materialCode, lengthMm, count) {
+    const lengthM = (lengthMm * count) / 1000;
+    return {
+      name,
+      material: MC.catalog.tubeShortName(materialCode),
+      lengthMm,
+      sizeMm: null,
+      count,
+      amount: lengthM,
+      unit: 'м',
+      mass: MC.catalog.tubeMassPerMeter(materialCode) * lengthM,
+    };
+  }
+
+  function detailing(values) {
+    const v = values;
+    const scheme = layout(v);
+    const uprightCount = 2 * (scheme.bays + 1); // 003, G1
+    const shelves = scheme.shelfZs.length;
+    const rows = [
+      tubeRow('Стойка', v.uprightMaterial, v.height, uprightCount), // 003, M2
+      tubeRow('Полка, продольная', v.shelfFrameMaterial, v.width, 2 * shelves),
+      tubeRow('Полка, поперечная', v.shelfFrameMaterial, v.depth, 2 * shelves),
+    ];
+
+    // Настил (003, M3)
+    const areaM2 = (v.width / 1000) * (v.depth / 1000) * shelves;
+    rows.push({
+      name: 'Настил полки',
+      material: `${MC.catalog.sheetTitle(v.deckType)} ${v.deckThickness} мм`,
+      lengthMm: null,
+      sizeMm: [v.width, v.depth],
+      count: shelves,
+      amount: areaM2,
+      unit: 'м²',
+      mass: MC.catalog.sheetMass(v.deckType, areaM2, v.deckThickness),
+    });
+    return { rows };
+  }
+
+  function number(code, title, def, extra) {
+    return Object.assign({ code, title, type: 'number', unit: 'мм', def, step: 50 }, extra);
+  }
+
+  MC.types.register({
+    id: 'rack',
+    title: 'Стеллаж',
+
+    // Параметры (003, разд. 2): P8–P11 — материалы, P1–P7 — размеры.
+    groups: [
+      {
+        id: 'materials',
+        title: 'Материалы',
+        params: [
+          { code: 'uprightMaterial', title: 'Материал стоек', type: 'select', def: 'rt20x10x2', options: tubeOptions() },
+          { code: 'shelfFrameMaterial', title: 'Материал каркаса полок', type: 'select', def: 'rt20x10x1.5', options: tubeOptions() },
+          {
+            code: 'deckType',
+            doc: ['deckMaterial', 'type'],
+            title: 'Материал полки',
+            type: 'select',
+            def: 'osb',
+            options: DECKS.map((code) => ({ value: code, label: MC.catalog.sheetTitle(code) })),
+          },
+          {
+            code: 'deckThickness',
+            doc: ['deckMaterial', 'thickness'],
+            title: 'Толщина полки',
+            type: 'select',
+            number: true,
+            unit: 'мм',
+            def: '10',
+            options: DECK_THICKNESSES.map((value) => ({ value: String(value), label: String(value) })),
+          },
+        ],
+      },
+      {
+        id: 'dimensions',
+        title: 'Размеры',
+        params: [
+          number('width', 'Общая ширина', 1000, { min: 0, minStrict: true, max: 20000 }),
+          number('depth', 'Общая глубина', 500, { min: 0, minStrict: true, max: 20000 }),
+          number('height', 'Общая высота', 1800, { min: 0, minStrict: true, max: 20000 }),
+          number('shelfCount', 'Количество полок', 3, { unit: 'шт', step: 1, min: 2, integer: true }),
+          {
+            code: 'individualGaps',
+            title: 'Отдельное расстояние для каждой пары полок',
+            type: 'boolean',
+            def: false,
+            hint: 'Задать расстояние между каждой парой соседних полок; зазор до верхней полки по-прежнему подстраивается под общую высоту',
+          },
+          number('bottomOffset', 'Расстояние от низа до первой полки', 30, { min: 0 }),
+          number('shelfGap', 'Расстояние между полками', 500, { min: 100, visibleIf: (values) => !values.individualGaps }),
+          number('uprightStep', 'Шаг стоек', 600, {
+            min: 0,
+            minStrict: true,
+            hint: 'Максимальное расстояние между стойками; фактический шаг может быть меньше',
+          }),
+        ],
+      },
+    ],
+
+    // Межполевые правила (003, V4–V5, V9); проверки отдельных полей — в MC.params.
+    validate(values) {
+      const errors = {};
+      // Верхняя полка всегда на общей высоте: зазор между ней и предпоследней
+      // полкой производный и не может быть меньше 100 мм (003, G4, V4)
+      const gaps = stepGaps(values);
+      const sumGaps = gaps.reduce((sum, gap) => sum + gap, 0);
+      const topGap = values.height - (values.bottomOffset + sumGaps);
+      if (topGap < 100 - 1e-9) {
+        const message = 'Между последней и предпоследней полкой должно быть не меньше 100 мм';
+        errors.shelfCount = message;
+        errors.bottomOffset = message;
+        errors.height = message;
+        if (values.individualGaps) {
+          for (let i = 1; i <= gaps.length; i++) errors[`shelfGap${i}`] = message;
+        } else {
+          errors.shelfGap = message;
+        }
+      }
+      // Под первой полкой должны помещаться настил и рамка (003, V9)
+      const frame = MC.catalog.tube(values.shelfFrameMaterial);
+      const underFirst = Number((values.deckThickness + (frame ? frame.a : 0)).toFixed(2));
+      if (values.bottomOffset < underFirst - 1e-9) {
+        const message = `Под первой полкой недостаточно места — нужно не меньше ${underFirst} мм`;
+        const mark = (code) => {
+          if (!errors[code]) errors[code] = message;
+        };
+        mark('bottomOffset');
+        mark('shelfFrameMaterial');
+        mark('deckThickness');
+      }
+      if (values.uprightStep > values.width) {
+        errors.uprightStep = 'Шаг стоек не должен превышать ширину конструкции';
+      }
+      return errors;
+    },
+
+    dynamicParams,
+    build,
+    detailing,
+  });
+})();
+</script>
+  <script>
+// Документ конфигурации — формат хранения, экспорта и импорта (002, S3–S5).
+// {"version": 1, "type": "rack", "name": "Стеллаж 1", "params": {...}}
+// Состав params определяет тип: у параметра поле doc задаёт путь в params
+// (по умолчанию — код параметра). Значения записываются так, как они хранятся
+// в приложении: числовые параметры — числом, остальные — строкой.
+(function () {
+  'use strict';
+
+  const VERSION = 1;
+
+  function pathOf(param) {
+    return param.doc || [param.code];
+  }
+
+  function get(object, path) {
+    let node = object;
+    for (const key of path) {
+      if (node === null || typeof node !== 'object') return undefined;
+      node = node[key];
+    }
+    return node;
+  }
+
+  function set(object, path, value) {
+    let node = object;
+    for (const key of path.slice(0, -1)) {
+      if (!node[key] || typeof node[key] !== 'object') node[key] = {};
+      node = node[key];
+    }
+    node[path[path.length - 1]] = value;
+  }
+
+  function titleOf(type, code) {
+    const param = MC.params.allParams(type).find((entry) => entry.code === code);
+    return param ? param.title : code;
+  }
+
+  // Введённые строки из валидных значений (включая динамические параметры).
+  function toRaw(type, values) {
+    const raw = {};
+    for (const param of MC.params.paramList(type, values)) raw[param.code] = String(values[param.code]);
+    return raw;
+  }
+
+  function toParams(type, values) {
+    const params = {};
+    for (const param of MC.params.paramList(type, values)) {
+      set(params, pathOf(param), values[param.code]);
+    }
+    return params;
+  }
+
+  function serialize(type, name, values) {
+    return { version: VERSION, type: type.id, name, params: toParams(type, values) };
+  }
+
+  // Читает значение параметра из params документа в «введённую» строку.
+  // Явное приведение: в JSON число может быть записано и строкой ("1200").
+  function readRaw(docParams, param) {
+    const value = get(docParams, pathOf(param));
+    if (MC.params.isNumeric(param)) {
+      const number = MC.params.toNumber(value);
+      return Number.isFinite(number) ? String(number) : '';
+    }
+    if (param.type === 'boolean') return value === true || value === 'true' ? 'true' : 'false';
+    return typeof value === 'string' ? value : '';
+  }
+
+  // Проверяет params документа по правилам типа. Возвращает { ok, values, raw } или { ok: false, error }.
+  function deserialize(type, docParams) {
+    if (!docParams || typeof docParams !== 'object' || Array.isArray(docParams)) {
+      return { ok: false, error: 'отсутствуют параметры конструкции' };
+    }
+    // Статические параметры читаются первыми: от режима и количества полок
+    // зависит набор динамических полей.
+    const staticRaw = {};
+    for (const param of MC.params.allParams(type)) staticRaw[param.code] = readRaw(docParams, param);
+    const probe = MC.params.parse(type, staticRaw);
+    const raw = { ...staticRaw };
+    for (const param of type.dynamicParams ? type.dynamicParams(probe.values) : []) {
+      raw[param.code] = readRaw(docParams, param);
+    }
+    const parsed = MC.params.parse(type, raw);
+    if (!parsed.ok) {
+      const code = Object.keys(parsed.errors)[0];
+      return { ok: false, error: `недопустимое значение параметра «${titleOf(type, code)}»: ${parsed.errors[code]}` };
+    }
+    return { ok: true, values: parsed.values, raw };
+  }
+
+  // Разбирает текст JSON-файла. Возвращает { ok, type, values, raw, name } или { ok: false, error }.
+  function parse(text) {
+    let data;
+    try {
+      data = JSON.parse(text);
+    } catch (error) {
+      return { ok: false, error: 'Файл не является корректным JSON.' };
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return { ok: false, error: 'Файл не содержит конфигурацию конструкции.' };
+    }
+    if (data.version !== VERSION) {
+      const version = data.version === undefined ? 'не указана' : data.version;
+      return { ok: false, error: `Неподдерживаемая версия формата: ${version}.` };
+    }
+    const type = MC.types.get(data.type);
+    if (!type) return { ok: false, error: `Неизвестный тип конструкции: ${data.type}.` };
+
+    const result = deserialize(type, data.params);
+    if (!result.ok) return { ok: false, error: `Недопустимые параметры конструкции: ${result.error}.` };
+    return { ok: true, type, values: result.values, raw: result.raw, name: typeof data.name === 'string' ? data.name.trim() : '' };
+  }
+
+  MC.document = { VERSION, toRaw, toParams, serialize, deserialize, parse };
+})();
+</script>
+  <script>
+// BSP-дерево: точный порядок отрисовки граней «дальние → ближние» (002, W2).
+// Простая сортировка по глубине для стеллажа ошибается: настил и стойки пересекаются,
+// и центр грани не определяет, что ближе. Дерево строится один раз на геометрию
+// и не зависит от угла обзора; при отрисовке меняется только порядок обхода.
+//
+// Полигон: { pts: [[x, y, z], ...], flags: [bool, ...], n, base, baseKey }
+//   flags[i] — ребро pts[i] → pts[i+1] является исходным ребром элемента (его нужно обводить);
+//   рёбра, появившиеся при разрезе, не обводятся.
+(function () {
+  'use strict';
+
+  const EPS = 1e-6; // допуск на принадлежность плоскости, мм
+  const MAX_CANDIDATES = 24; // сколько полигонов проверяем как кандидата на разделитель
+  const BACK = -1;
+  const COPLANAR = 0;
+  const FRONT = 1;
+  const SPANNING = 2;
+
+  function distance(plane, point) {
+    return plane.n[0] * (point[0] - plane.p[0]) + plane.n[1] * (point[1] - plane.p[1]) + plane.n[2] * (point[2] - plane.p[2]);
+  }
+
+  // Где находится полигон относительно плоскости: позади, на ней, перед ней или пересекает её.
+  function classify(polygon, plane) {
+    let min = Infinity;
+    let max = -Infinity;
+    for (const point of polygon.pts) {
+      const d = distance(plane, point);
+      if (d < min) min = d;
+      if (d > max) max = d;
+    }
+    if (max <= EPS) return min >= -EPS ? COPLANAR : BACK;
+    if (min >= -EPS) return FRONT;
+    return SPANNING;
+  }
+
+  function part(polygon, points, flags) {
+    if (points.length < 3) return null;
+    return { pts: points, flags, n: polygon.n, base: polygon.base, baseKey: polygon.baseKey };
+  }
+
+  // Делит полигон плоскостью на части позади и перед ней.
+  function split(polygon, plane) {
+    const { pts, flags } = polygon;
+    const front = [], frontFlags = [], back = [], backFlags = [];
+    const last = pts.length - 1;
+
+    for (let i = 0; i <= last; i++) {
+      const j = i === last ? 0 : i + 1;
+      const a = pts[i];
+      const b = pts[j];
+      const da = distance(plane, a);
+      const db = distance(plane, b);
+
+      // Вершина на плоскости попадает в обе части; если её ребро уходит в другую часть,
+      // в этой части от неё начинается линия разреза — её обводить не нужно.
+      if (da >= -EPS) {
+        front.push(a);
+        frontFlags.push(db < -EPS ? false : flags[i]);
+      }
+      if (da <= EPS) {
+        back.push(a);
+        backFlags.push(db > EPS ? false : flags[i]);
+      }
+      if ((da > EPS && db < -EPS) || (da < -EPS && db > EPS)) {
+        const t = da / (da - db);
+        const m = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+        front.push(m);
+        frontFlags.push(false);
+        back.push(m);
+        backFlags.push(false);
+      }
+    }
+    return { front: part(polygon, front, frontFlags), back: part(polygon, back, backFlags) };
+  }
+
+  // Разделитель с минимумом разрезов и разбалансировкой ветвей (проверяем выборку).
+  function chooseSplitter(list) {
+    const step = Math.max(1, Math.floor(list.length / MAX_CANDIDATES));
+    let best = list[0];
+    let bestScore = Infinity;
+    for (let i = 0; i < list.length; i += step) {
+      const candidate = list[i];
+      const plane = { n: candidate.n, p: candidate.pts[0] };
+      let front = 0;
+      let back = 0;
+      let splits = 0;
+      for (const polygon of list) {
+        if (polygon === candidate) continue;
+        const side = classify(polygon, plane);
+        if (side === FRONT) front++;
+        else if (side === BACK) back++;
+        else if (side === SPANNING) {
+          front++;
+          back++;
+          splits++;
+        }
+      }
+      const score = splits * 2 + Math.abs(front - back);
+      if (score < bestScore) {
+        bestScore = score;
+        best = candidate;
+      }
+    }
+    return best;
+  }
+
+  // Узел: { poly, here: [полигоны в той же плоскости], front, back }.
+  // Построение итеративное — глубина дерева не ограничена стеком вызовов.
+  function build(polygons) {
+    if (!polygons.length) return null;
+    const root = {};
+    const pending = [[polygons, root]];
+
+    while (pending.length) {
+      const [list, slot] = pending.pop();
+      const splitter = chooseSplitter(list);
+      const front = [];
+      const back = [];
+      slot.poly = splitter;
+      slot.here = [splitter];
+      slot.front = null;
+      slot.back = null;
+
+      const plane = { n: splitter.n, p: splitter.pts[0] };
+      for (const polygon of list) {
+        if (polygon === splitter) continue;
+        const side = classify(polygon, plane);
+        if (side === FRONT) front.push(polygon);
+        else if (side === BACK) back.push(polygon);
+        else if (side === COPLANAR) slot.here.push(polygon);
+        else {
+          const parts = split(polygon, plane);
+          if (parts.front) front.push(parts.front);
+          if (parts.back) back.push(parts.back);
+        }
+      }
+
+      if (front.length) {
+        slot.front = {};
+        pending.push([front, slot.front]);
+      }
+      if (back.length) {
+        slot.back = {};
+        pending.push([back, slot.back]);
+      }
+    }
+    return root;
+  }
+
+  MC.bsp = { build, EPS };
+})();
+</script>
+  <script>
+// Сцена: элементы геометрии → полигоны для отрисовки (002, W2).
+(function () {
+  'use strict';
+
+  function build(elements) {
+    const polygons = [];
+    for (const element of elements) {
+      const baseKey = element.color.join(',');
+      for (const face of MC.geom.faces(element)) {
+        polygons.push({ pts: face.pts, flags: [true, true, true, true], n: face.n, base: element.color, baseKey });
+      }
+    }
+    return { root: MC.bsp.build(polygons), size: polygons.length };
+  }
+
+  MC.scene = { build };
+})();
+</script>
+  <script>
+// Вьюпорт: параллельная проекция, вращение вокруг вертикальной оси и зум
+// (002-functional.md, W1–W5; 004-ui.md, разд. 4).
+(function () {
+  'use strict';
+
+  const PITCH = (20 * Math.PI) / 180; // угол обзора сверху
+  const YAW_DEFAULT = (-30 * Math.PI) / 180; // 002, W5: начальный поворот 30°
+  const ZOOM_MIN = 0.4;
+  const ZOOM_MAX = 40;
+  const BACKGROUND = '#f3f5f7'; // совпадает с --bg в css/app.css
+  const EDGE_COLOR = 'rgba(30, 41, 59, 0.42)';
+  const DIM_COLOR = '#1e293b';
+  const FONT = '12px -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+  const LABEL_OFFSET = 12; // отступ подписи размера от линии, px
+
+  let canvas;
+  let ctx;
+  let width = 0;
+  let height = 0;
+  let dpr = 1;
+  let scene = null;
+  let bounds = null;
+  let dims = [];
+  let dimsVisible = false;
+  let yaw = YAW_DEFAULT;
+  let zoom = 1;
+  let dragging = false;
+  let lastX = 0;
+  let frameRequested = false;
+  let SX = new Float64Array(16);
+  let SY = new Float64Array(16);
+
+  const shadeCache = new Map();
+
+  function requestRender() {
+    if (frameRequested) return;
+    frameRequested = true;
+    requestAnimationFrame(render);
+  }
+
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    width = Math.max(1, Math.round(rect.width));
+    height = Math.max(1, Math.round(rect.height));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    requestRender();
+  }
+
+  // Оси взгляда для текущего угла, масштаб «вписать в кадр» и проекция мм → px.
+  function makeView() {
+    const st = Math.sin(yaw);
+    const ct = Math.cos(yaw);
+    const sp = Math.sin(PITCH);
+    const cp = Math.cos(PITCH);
+    const d = [st * cp, ct * cp, -sp]; // направление взгляда
+    const r = [ct, -st, 0]; // экранная ось X
+    const u = [st * sp, ct * sp, cp]; // экранная ось Y (вверх)
+    // Свет слева спереди и сверху — закреплён за камерой, даёт три тона граней.
+    const light = MC.vec.unit([-0.5 * r[0] + 0.25 * u[0] - 0.83 * d[0], -0.5 * r[1] + 0.25 * u[1] - 0.83 * d[1], -0.5 * r[2] + 0.25 * u[2] - 0.83 * d[2]]);
+
+    // Экранная точка = (p·r, −p·u). В кадр вписывается всё показанное (002, W5).
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    const extend = (point) => {
+      const x = MC.vec.dot(point, r);
+      const y = MC.vec.dot(point, u);
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    };
+    for (const x of [bounds.min[0], bounds.max[0]]) {
+      for (const y of [bounds.min[1], bounds.max[1]]) {
+        for (const z of [bounds.min[2], bounds.max[2]]) extend([x, y, z]);
+      }
+    }
+    if (dimsVisible) {
+      for (const dim of dims) {
+        extend(MC.vec.add(dim.a, dim.off));
+        extend(MC.vec.add(dim.b, dim.off));
+      }
+    }
+
+    const margin = 16 + 0.05 * Math.min(width, height);
+    const spanX = maxX - minX || 1;
+    const spanY = maxY - minY || 1;
+    const scale = Math.max(1e-9, Math.min((width - 2 * margin) / spanX, (height - 2 * margin) / spanY)) * zoom;
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+
+    return {
+      d,
+      light,
+      center: [width / 2, height / 2],
+      project(point) {
+        return [width / 2 + scale * (MC.vec.dot(point, r) - cx), height / 2 - scale * (MC.vec.dot(point, u) - cy)];
+      },
+    };
+  }
+
+  // Цвет грани: базовый цвет × освещённость (0.58…1).
+  function shade(polygon, lambert) {
+    const level = Math.round((0.58 + 0.42 * Math.max(0, lambert)) * 32);
+    const key = polygon.baseKey + '|' + level;
+    let color = shadeCache.get(key);
+    if (!color) {
+      const k = level / 32;
+      const base = polygon.base;
+      color = `rgb(${Math.round(base[0] * k)}, ${Math.round(base[1] * k)}, ${Math.round(base[2] * k)})`;
+      shadeCache.set(key, color);
+    }
+    return color;
+  }
+
+  function drawPolygon(polygon, view) {
+    const n = polygon.n;
+    const facing = n[0] * view.d[0] + n[1] * view.d[1] + n[2] * view.d[2];
+    if (facing >= 0) return; // грань отвёрнута от зрителя
+
+    const pts = polygon.pts;
+    const count = pts.length;
+    if (count > SX.length) {
+      SX = new Float64Array(count * 2);
+      SY = new Float64Array(count * 2);
+    }
+    for (let i = 0; i < count; i++) {
+      const point = view.project(pts[i]);
+      SX[i] = point[0];
+      SY[i] = point[1];
+    }
+
+    ctx.fillStyle = shade(polygon, MC.vec.dot(n, view.light));
+    ctx.beginPath();
+    ctx.moveTo(SX[0], SY[0]);
+    for (let i = 1; i < count; i++) ctx.lineTo(SX[i], SY[i]);
+    ctx.closePath();
+    ctx.fill();
+
+    // Обводка только исходных рёбер элемента.
+    ctx.beginPath();
+    for (let i = 0; i < count; i++) {
+      if (!polygon.flags[i]) continue;
+      const j = i + 1 === count ? 0 : i + 1;
+      ctx.moveTo(SX[i], SY[i]);
+      ctx.lineTo(SX[j], SY[j]);
+    }
+    ctx.stroke();
+  }
+
+  // Обход дерева: сначала дальняя от зрителя ветвь, затем грани узла, затем ближняя.
+  function drawModel(view) {
+    const stack = [scene.root];
+    while (stack.length) {
+      const node = stack.pop();
+      if (node.draw) {
+        drawPolygon(node.draw, view);
+        continue;
+      }
+      const n = node.poly.n;
+      const facing = n[0] * view.d[0] + n[1] * view.d[1] + n[2] * view.d[2];
+      const near = facing < 0 ? node.front : node.back;
+      const far = facing < 0 ? node.back : node.front;
+      if (near) stack.push(near);
+      for (let i = node.here.length - 1; i >= 0; i--) stack.push({ draw: node.here[i] });
+      if (far) stack.push(far);
+    }
+  }
+
+  // Размеры: выносные линии, линия размера с засечками и подпись снаружи конструкции.
+  function drawDims(view) {
+    ctx.strokeStyle = DIM_COLOR;
+    ctx.fillStyle = DIM_COLOR;
+    ctx.lineWidth = 1;
+    ctx.font = FONT;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    for (const dim of dims) {
+      const a = view.project(MC.vec.add(dim.a, dim.off));
+      const b = view.project(MC.vec.add(dim.b, dim.off));
+      const a0 = view.project(dim.a);
+      const b0 = view.project(dim.b);
+
+      ctx.beginPath();
+      ctx.moveTo(a0[0], a0[1]);
+      ctx.lineTo(a[0], a[1]);
+      ctx.lineTo(b[0], b[1]);
+      ctx.lineTo(b0[0], b0[1]);
+      ctx.stroke();
+
+      let ex = b[0] - a[0];
+      let ey = b[1] - a[1];
+      const length = Math.hypot(ex, ey) || 1;
+      ex /= length;
+      ey /= length;
+      // Подпись — с внешней стороны конструкции.
+      let px = -ey;
+      let py = ex;
+      const mx = (a[0] + b[0]) / 2;
+      const my = (a[1] + b[1]) / 2;
+      if (px * (mx - view.center[0]) + py * (my - view.center[1]) < 0) {
+        px = -px;
+        py = -py;
+      }
+      const tx = mx + px * LABEL_OFFSET;
+      const ty = my + py * LABEL_OFFSET;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = BACKGROUND;
+      ctx.strokeText(dim.text, tx, ty);
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = DIM_COLOR;
+      ctx.fillText(dim.text, tx, ty);
+
+      // Засечки под 45° к линии размера.
+      const kx = (ex + px) * Math.SQRT1_2 * 4;
+      const ky = (ey + py) * Math.SQRT1_2 * 4;
+      ctx.beginPath();
+      ctx.moveTo(a[0] - kx, a[1] - ky);
+      ctx.lineTo(a[0] + kx, a[1] + ky);
+      ctx.moveTo(b[0] - kx, b[1] - ky);
+      ctx.lineTo(b[0] + kx, b[1] + ky);
+      ctx.stroke();
+    }
+  }
+
+  function render() {
+    frameRequested = false;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    if (!scene || !scene.root || !bounds) return;
+    const view = makeView();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = EDGE_COLOR;
+    ctx.lineJoin = 'round';
+    drawModel(view);
+    if (dimsVisible) drawDims(view);
+  }
+
+  function init(element) {
+    canvas = element;
+    ctx = canvas.getContext('2d');
+    new ResizeObserver(resize).observe(canvas.parentElement);
+    resize();
+
+    canvas.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      dragging = true;
+      lastX = event.clientX;
+      canvas.setPointerCapture(event.pointerId);
+      canvas.classList.add('dragging');
+    });
+    canvas.addEventListener('pointermove', (event) => {
+      if (!dragging) return;
+      yaw += ((event.clientX - lastX) * 2 * Math.PI) / 1000; // 1000 px — полный оборот
+      lastX = event.clientX;
+      requestRender();
+    });
+    const stopDragging = () => {
+      dragging = false;
+      canvas.classList.remove('dragging');
+    };
+    canvas.addEventListener('pointerup', stopDragging);
+    canvas.addEventListener('pointercancel', stopDragging);
+    canvas.addEventListener('wheel', (event) => {
+      event.preventDefault(); // колесо масштабирует конструкцию, а не страницу
+      const delta = event.deltaMode === 1 ? event.deltaY * 33 : event.deltaY;
+      zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom * Math.exp(-delta * 0.0015)));
+      requestRender();
+    }, { passive: false });
+  }
+
+  MC.view = {
+    init,
+
+    setModel(model) {
+      scene = MC.scene.build(model.elements);
+      bounds = MC.geom.bounds(model.elements);
+      dims = model.dims || [];
+      requestRender();
+    },
+
+    setDimensionsVisible(visible) {
+      dimsVisible = visible;
+      requestRender();
+    },
+
+    // 002, W3
+    reset() {
+      yaw = YAW_DEFAULT;
+      zoom = 1;
+      requestRender();
+    },
+  };
+})();
+</script>
+  <script>
+// Модальные диалоги (004-ui.md, DL1–DL3; разд. 3 и 6): каркас диалога, confirm / alert
+// и встроенный запрос подтверждения внутри открытого диалога.
+(function () {
+  'use strict';
+
+  const el = MC.dom.el;
+  const button = MC.dom.button;
+
+  let overlay;
+  let titleEl;
+  let bodyEl;
+  let footerEl;
+  let closeBtn;
+  let current = null; // параметры открытого диалога
+  let lastFocus = null; // элемент, которому возвращается фокус
+
+  function isOpen() {
+    return current !== null;
+  }
+
+  function close() {
+    if (!current) return;
+    const closing = current;
+    current = null;
+    overlay.hidden = true;
+    bodyEl.replaceChildren();
+    footerEl.replaceChildren();
+    if (closing.onClose) closing.onClose();
+    if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
+  }
+
+  // options: { title, content: Node, buttons: [{ label, primary, pushLeft, onClick(close) }], onClose }
+  function open(options) {
+    if (current) close();
+    lastFocus = document.activeElement;
+    current = options;
+
+    titleEl.textContent = options.title;
+    bodyEl.replaceChildren(options.content);
+    footerEl.replaceChildren(
+      ...(options.buttons || []).map((spec) => {
+        const className = 'btn' + (spec.primary ? ' btn-primary' : '') + (spec.pushLeft ? ' push-left' : '');
+        return button(spec.label, className, () => spec.onClick(close));
+      })
+    );
+    overlay.hidden = false;
+
+    const focusTarget = bodyEl.querySelector('input, select, textarea') || footerEl.querySelector('.btn-primary') || closeBtn;
+    focusTarget.focus();
+  }
+
+  // Диалог с вопросом; результат — true, если выбрана подтверждающая кнопка.
+  function confirm({ title, message, okLabel = 'ОК', cancelLabel = 'Отмена' }) {
+    return new Promise((resolve) => {
+      MC.dialog.open({
+        title,
+        content: el('p', 'dialog-text', message),
+        buttons: [
+          {
+            label: okLabel,
+            primary: true,
+            onClick: (closeDialog) => {
+              resolve(true);
+              closeDialog();
+            },
+          },
+          { label: cancelLabel, onClick: (closeDialog) => closeDialog() },
+        ],
+        onClose: () => resolve(false),
+      });
+    });
+  }
+
+  function alert({ title, message }) {
+    return new Promise((resolve) => {
+      MC.dialog.open({
+        title,
+        content: el('p', 'dialog-text', message),
+        buttons: [{ label: 'ОК', primary: true, onClick: (closeDialog) => closeDialog() }],
+        onClose: () => resolve(),
+      });
+    });
+  }
+
+  // Запрос подтверждения внутри открытого диалога (перезапись, удаление, потеря изменений):
+  // message + кнопки «действие» и «Отмена» в элементе notice.
+  function askInline(notice, { message, actionLabel, onAction }) {
+    notice.replaceChildren(
+      el('span', '', message),
+      button(actionLabel, 'btn btn-small btn-primary', () => {
+        hideNotice(notice);
+        onAction();
+      }),
+      button('Отмена', 'btn btn-small', () => hideNotice(notice))
+    );
+    notice.hidden = false;
+  }
+
+  function hideNotice(notice) {
+    notice.hidden = true;
+    notice.replaceChildren();
+  }
+
+  function init() {
+    overlay = MC.dom.$('dialog-overlay');
+    titleEl = MC.dom.$('dialog-title');
+    bodyEl = MC.dom.$('dialog-body');
+    footerEl = MC.dom.$('dialog-footer');
+    closeBtn = MC.dom.$('dialog-close');
+
+    closeBtn.addEventListener('click', close);
+    overlay.addEventListener('pointerdown', (event) => {
+      if (event.target === overlay) close();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && current) close();
+    });
+    // Фокус не уходит из диалога при нажатии Tab.
+    overlay.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab') return;
+      const focusable = overlay.querySelectorAll('button, input, select, textarea');
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+  }
+
+  MC.dialog = { init, isOpen, open, close, confirm, alert, askInline, hideNotice };
+})();
+</script>
+  <script>
+// Строка меню (004-ui.md, L2, MN1–MN3): подменю раскрываются по клику,
+// при открытом меню наведение переключает на соседнее, закрытие — клик вне меню или Esc.
+(function () {
+  'use strict';
+
+  const el = MC.dom.el;
+
+  let menubar;
+  let typesMenu;
+  let onAction = () => {};
+  let openMenu = null;
+
+  function close() {
+    if (!openMenu) return;
+    openMenu.classList.remove('open');
+    openMenu.querySelector('.menu-btn').setAttribute('aria-expanded', 'false');
+    openMenu = null;
+  }
+
+  function open(menu) {
+    close();
+    openMenu = menu;
+    menu.classList.add('open');
+    menu.querySelector('.menu-btn').setAttribute('aria-expanded', 'true');
+  }
+
+  function init(root, typesPopup, handler) {
+    menubar = root;
+    typesMenu = typesPopup;
+    onAction = handler;
+
+    menubar.addEventListener('click', (event) => {
+      const top = event.target.closest('.menu-btn');
+      if (top) {
+        const menu = top.closest('[data-menu]');
+        if (menu) {
+          if (openMenu === menu) close();
+          else open(menu);
+        } else {
+          close();
+        }
+      }
+
+      const typeItem = event.target.closest('[data-type]');
+      if (typeItem) {
+        close();
+        onAction('type', typeItem.dataset.type);
+        return;
+      }
+
+      const item = event.target.closest('[data-action]');
+      if (item && !item.disabled) {
+        close();
+        onAction(item.dataset.action);
+      }
+    });
+
+    menubar.addEventListener('mouseover', (event) => {
+      const top = event.target.closest('.menu-btn');
+      if (!top || !openMenu) return;
+      const menu = top.closest('[data-menu]');
+      if (menu && menu !== openMenu) open(menu);
+    });
+
+    document.addEventListener('pointerdown', (event) => {
+      if (openMenu && !menubar.contains(event.target)) close();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !MC.dialog.isOpen()) close();
+    });
+  }
+
+  // Пункт текущего типа отмечается (004, MN2).
+  function setTypes(list, currentId) {
+    typesMenu.replaceChildren(
+      ...list.map((item) => {
+        const node = el('button', '', item.title);
+        node.type = 'button';
+        node.setAttribute('role', 'menuitem');
+        node.dataset.type = item.id;
+        if (item.id === currentId) node.setAttribute('aria-current', 'true');
+        return node;
+      })
+    );
+  }
+
+  function setEnabled(action, enabled) {
+    for (const item of menubar.querySelectorAll(`[data-action="${action}"]`)) item.disabled = !enabled;
+  }
+
+  MC.menu = { init, setTypes, setEnabled };
+})();
+</script>
+  <script>
+// Правая панель: секция «Частные настройки» строится из описания параметров типа
+// (002, TC2; 004, R3). Поля бывают условно видимыми (visibleIf) и динамическими
+// (type.dynamicParams) — панель перестраивается при смене их набора.
+// Ошибки показываются у полей (002, разд. 6).
+(function () {
+  'use strict';
+
+  const el = MC.dom.el;
+
+  let container;
+  let onChange = () => {};
+  let fields = {}; // код параметра → { field, input, error }
+
+  // Флажок — булев параметр (например режим отдельных расстояний между полками).
+  function makeToggle(param, value) {
+    const wrap = el('label', 'toggle');
+    const input = el('input');
+    input.type = 'checkbox';
+    input.id = 'param-' + param.code;
+    input.dataset.code = param.code;
+    input.checked = value === true || value === 'true';
+    if (param.hint) wrap.title = param.hint;
+    wrap.append(input, el('span', '', param.title));
+    fields[param.code] = { field: wrap, input, error: null };
+    return wrap;
+  }
+
+  function makeField(param, value) {
+    if (param.type === 'boolean') return makeToggle(param, value);
+
+    const field = el('div', 'field' + (param.type === 'select' ? ' field-wide' : ''));
+    const label = el('label', '', param.title);
+    const control = el('div', 'field-control');
+    const error = el('div', 'field-error');
+    const id = 'param-' + param.code;
+
+    let input;
+    if (param.type === 'number') {
+      input = el('input', 'field-input');
+      input.type = 'text'; // своя обработка: принимает и точку, и запятую
+      input.inputMode = 'decimal';
+      input.spellcheck = false;
+      input.dataset.step = param.step || 1;
+    } else {
+      input = el('select', 'field-input');
+      for (const option of param.options) {
+        const node = el('option', '', option.label);
+        node.value = option.value;
+        input.appendChild(node);
+      }
+    }
+    input.id = id;
+    input.dataset.code = param.code;
+    label.htmlFor = id;
+    if (param.hint) label.title = param.hint;
+    input.value = value === undefined || value === null ? '' : value;
+
+    control.appendChild(input);
+    if (param.unit) control.appendChild(el('span', 'unit', param.unit));
+    error.hidden = true;
+    field.append(label, control, error);
+    fields[param.code] = { field, input, error };
+    return field;
+  }
+
+  function build(type, raw, values) {
+    fields = {};
+    container.replaceChildren();
+
+    // Динамические параметры (например поля по парам полок) добавляются в свою секцию.
+    const dynamic = new Map();
+    if (type.dynamicParams && values) {
+      for (const param of type.dynamicParams(values)) {
+        const groupId = param.group || type.groups[type.groups.length - 1].id;
+        if (!dynamic.has(groupId)) dynamic.set(groupId, []);
+        dynamic.get(groupId).push(param);
+      }
+    }
+
+    for (const group of type.groups) {
+      const section = el('div', 'param-group');
+      const grid = el('div', 'param-grid');
+      section.appendChild(el('h4', 'param-group-title', group.title));
+      for (const param of group.params) {
+        if (param.visibleIf && values && !param.visibleIf(values)) continue; // скрытое поле не рисуется
+        grid.appendChild(makeField(param, raw[param.code]));
+      }
+      for (const param of dynamic.get(group.id) || []) grid.appendChild(makeField(param, raw[param.code]));
+      section.appendChild(grid);
+      container.appendChild(section);
+    }
+  }
+
+  // errors: код параметра → текст ошибки (без ошибок — пустой объект).
+  function showErrors(errors) {
+    for (const code of Object.keys(fields)) {
+      const { field, input, error } = fields[code];
+      if (!error) continue; // булев параметр не может быть ошибочным
+      const message = errors[code];
+      error.textContent = message || '';
+      error.hidden = !message;
+      field.classList.toggle('invalid', Boolean(message));
+      input.setAttribute('aria-invalid', message ? 'true' : 'false');
+    }
+  }
+
+  function init(element, handler) {
+    container = element;
+    onChange = handler;
+
+    const report = (target) => {
+      const input = target.closest('[data-code]');
+      if (!input) return;
+      onChange(input.dataset.code, input.type === 'checkbox' ? (input.checked ? 'true' : 'false') : input.value);
+    };
+
+    container.addEventListener('input', (event) => report(event.target));
+    container.addEventListener('change', (event) => report(event.target));
+
+    // Стрелки вверх/вниз меняют числовое значение на шаг поля.
+    container.addEventListener('keydown', (event) => {
+      const input = event.target.closest('[data-step]');
+      if (!input || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+      event.preventDefault();
+      const step = Number(input.dataset.step) * (event.key === 'ArrowUp' ? 1 : -1);
+      const value = MC.params.parseNumber(input.value);
+      const next = Number.isNaN(value) ? 0 : Math.round((value + step) * 1e6) / 1e6;
+      input.value = String(next);
+      onChange(input.dataset.code, input.value);
+    });
+  }
+
+  MC.panel = { init, build, showErrors };
+})();
+</script>
+  <script>
+// Таблица материалов: деталировка типа и итоги по материалам (003, M1, M4; 004, L5).
+(function () {
+  'use strict';
+
+  const el = MC.dom.el;
+
+  let body;
+  let foot;
+
+  // Длина в мм: без лишних нулей (1800, 1000.5).
+  function formatLength(mm) {
+    return Number.isInteger(mm) ? String(mm) : String(Number(mm.toFixed(2)));
+  }
+
+  // Длина, площадь и масса: строго два знака после точки (002, MA4).
+  function formatAmount(value) {
+    return value.toFixed(2);
+  }
+
+  function cell(text, className) {
+    return el('td', className, text);
+  }
+
+  function totalRow(label, amount, mass, className) {
+    const row = el('tr', className);
+    const name = cell(label);
+    name.colSpan = 4;
+    row.append(name, cell(amount, 'num'), cell(mass, 'num'));
+    return row;
+  }
+
+  // detailing — результат detailing() типа (TC5) или null, когда модели ещё нет.
+  function render(detailing) {
+    body.replaceChildren();
+    foot.replaceChildren();
+
+    if (!detailing) {
+      const row = el('tr');
+      const empty = cell('Нет данных', 'materials-empty');
+      empty.colSpan = 6;
+      row.appendChild(empty);
+      body.appendChild(row);
+      return;
+    }
+
+    const groups = new Map(); // материал → итог
+    for (const item of detailing.rows) {
+      // Значения строки приводятся к числу явно: строки приходят от типа конструкции (TC5),
+      // а сложение со строкой («+=») молча склеило бы итог вместо суммы.
+      const lengthMm = Number(item.lengthMm);
+      const amount = Number(item.amount);
+      const mass = Number(item.mass);
+      const row = el('tr');
+      row.append(
+        cell(item.name),
+        cell(item.material),
+        cell(item.lengthMm !== null && item.lengthMm !== undefined ? formatLength(lengthMm) : item.sizeMm.map(Number).join('×'), 'num'),
+        cell(String(Number(item.count)), 'num'),
+        cell(`${formatAmount(amount)} ${item.unit}`, 'num'),
+        cell(formatAmount(mass), 'num')
+      );
+      body.appendChild(row);
+
+      const group = groups.get(item.material) || { material: item.material, amount: 0, unit: item.unit, mass: 0 };
+      group.amount += amount;
+      group.mass += mass;
+      groups.set(item.material, group);
+    }
+
+    // Итоги считаются от точных значений и округляются отдельно от строк (003, разд. 8).
+    let total = 0;
+    for (const group of groups.values()) {
+      total += group.mass;
+      foot.appendChild(totalRow(`Итого ${group.material}`, `${formatAmount(group.amount)} ${group.unit}`, formatAmount(group.mass)));
+    }
+    foot.appendChild(totalRow('Общая масса конструкции', '', formatAmount(total), 'grand'));
+  }
+
+  function init(rows, totals) {
+    body = rows;
+    foot = totals;
+  }
+
+  MC.table = { init, render };
+})();
+</script>
+  <script>
+// Компоновка окна (004-ui.md, L3–L6): ширина и сворачивание правой панели,
+// сворачивание таблицы материалов. Состояние хранит приложение: здесь только
+// применение к документу, изменения сообщаются через onChange.
+(function () {
+  'use strict';
+
+  const MIN_WIDTH = 240;
+  const MAX_WIDTH = 480;
+  const MIN_MAIN_WIDTH = 300;
+
+  const refs = {};
+  let onChange = () => {};
+  let panelWidth = 320;
+  let panelCollapsed = false;
+  let tableCollapsed = false;
+
+  function clampWidth(value) {
+    const limit = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, window.innerWidth - MIN_MAIN_WIDTH));
+    return Math.min(Math.max(value, MIN_WIDTH), limit);
+  }
+
+  function applyPanel() {
+    document.documentElement.style.setProperty('--panel-width', panelWidth + 'px');
+    refs.sidebar.hidden = panelCollapsed;
+    refs.resizer.hidden = panelCollapsed;
+    refs.strip.hidden = !panelCollapsed;
+  }
+
+  function applyTable() {
+    refs.tableBody.hidden = tableCollapsed;
+    refs.tableButton.setAttribute('aria-expanded', String(!tableCollapsed));
+    refs.tableButton.title = tableCollapsed ? 'Развернуть таблицу' : 'Свернуть таблицу';
+    refs.tableButton.textContent = tableCollapsed ? '▴' : '▾';
+  }
+
+  function apply(ui) {
+    panelWidth = clampWidth(ui.panelWidth);
+    panelCollapsed = ui.panelCollapsed;
+    tableCollapsed = ui.tableCollapsed;
+    applyPanel();
+    applyTable();
+  }
+
+  // elements: { sidebar, resizer, strip, collapseButton, expandButton, tableBody, tableButton }
+  function init(elements, handler) {
+    Object.assign(refs, elements);
+    onChange = handler;
+
+    refs.collapseButton.addEventListener('click', () => onChange({ panelCollapsed: true }));
+    refs.expandButton.addEventListener('click', () => onChange({ panelCollapsed: false }));
+    refs.tableButton.addEventListener('click', () => onChange({ tableCollapsed: !tableCollapsed }));
+
+    // Ширина панели меняется перетаскиванием её левой границы; вьюпорт занимает остаток.
+    refs.resizer.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      refs.resizer.setPointerCapture(event.pointerId);
+      const startX = event.clientX;
+      const startWidth = panelWidth;
+
+      const move = (moveEvent) => onChange({ panelWidth: startWidth + (startX - moveEvent.clientX) });
+      const stop = () => {
+        refs.resizer.removeEventListener('pointermove', move);
+        refs.resizer.removeEventListener('pointerup', stop);
+        refs.resizer.removeEventListener('pointercancel', stop);
+      };
+      refs.resizer.addEventListener('pointermove', move);
+      refs.resizer.addEventListener('pointerup', stop);
+      refs.resizer.addEventListener('pointercancel', stop);
+    });
+  }
+
+  MC.layout = { init, apply };
+})();
+</script>
+  <script>
+// Приложение: состояние, пересчёт модели, меню «Файл», хранение
+// (002-functional.md, разд. 2, 6, 9; 004-ui.md, разд. 2–3).
+(function () {
+  'use strict';
+
+  const el = MC.dom.el;
+  const button = MC.dom.button;
+  const $ = MC.dom.$;
+
+  const SESSION_KEY = 'mc.session.v1';
+  const UI_KEY = 'mc.ui.v1';
+  const DEFAULT_UI = { panelWidth: 320, panelCollapsed: false, tableCollapsed: false, showDimensions: false, showNonMetal: true };
+  const FORBIDDEN_IN_FILE_NAME = /[\\/:*?"<>|]/g;
+
+  const state = {
+    typeId: null,
+    raw: {}, // введённые значения (строки)
+    values: null, // последняя валидная конфигурация (002, разд. 6)
+    name: '', // имя текущей конфигурации
+    savedId: null, // запись в браузере, к которой привязана конфигурация (004, F2)
+    dirty: false, // конфигурация менялась после последнего сохранения (004, F5)
+    stale: false, // введённые значения невалидны
+    ui: { ...DEFAULT_UI },
+  };
+  let model = null; // геометрия и деталировка последней валидной конфигурации
+  let importDialog = null; // открытый диалог «Открыть» — приёмник результатов импорта
+  let builtSignature = null; // набор динамических полей, по которому построена панель
+
+  function currentType() {
+    return MC.types.get(state.typeId);
+  }
+
+  // --- Сеанс и состояние интерфейса (002, S1; 004, L6) -------------------------
+
+  function sanitizeUi(ui) {
+    const width = Number(ui.panelWidth);
+    return {
+      panelWidth: Number.isFinite(width) ? width : DEFAULT_UI.panelWidth, // границы задаёт MC.layout
+      panelCollapsed: ui.panelCollapsed === true,
+      tableCollapsed: ui.tableCollapsed === true,
+      showDimensions: ui.showDimensions === true,
+      showNonMetal: ui.showNonMetal !== false,
+    };
+  }
+
+  function loadState() {
+    const ui = MC.store.load(UI_KEY, {});
+    const session = MC.store.load(SESSION_KEY, null);
+    const saved = session && typeof session === 'object' ? session : null;
+
+    state.ui = sanitizeUi({ ...DEFAULT_UI, ...(ui && typeof ui === 'object' ? ui : {}) });
+    state.typeId = saved && MC.types.get(saved.typeId) ? saved.typeId : MC.types.list()[0].id;
+    const defaults = MC.params.defaults(currentType());
+    state.raw = saved && saved.raw && typeof saved.raw === 'object' ? saved.raw : defaults;
+    state.name = saved && typeof saved.name === 'string' ? saved.name : '';
+    state.savedId = saved && typeof saved.savedId === 'string' ? saved.savedId : null;
+    state.dirty = Boolean(saved && saved.dirty);
+
+    // Последняя валидная конфигурация: из сеанса, иначе значения по умолчанию.
+    state.values = null;
+    if (saved && saved.lastValid) {
+      const restored = MC.document.deserialize(currentType(), saved.lastValid);
+      if (restored.ok) state.values = restored.values;
+    }
+    if (!state.values) state.values = MC.params.parse(currentType(), defaults).values;
+  }
+
+  function saveSession() {
+    MC.store.save(SESSION_KEY, {
+      typeId: state.typeId,
+      raw: state.raw,
+      lastValid: MC.document.toParams(currentType(), state.values),
+      name: state.name,
+      savedId: state.savedId,
+      dirty: state.dirty,
+    });
+  }
+
+  function updateTitle() {
+    document.title = `${state.name || currentType().title}${state.dirty ? ' *' : ''} — ${MC.meta.name}`;
+  }
+
+  // --- Модель -------------------------------------------------------------------
+
+  // Показывает последнюю валидную конфигурацию с учётом тумблеров (004, R2).
+  function showModel() {
+    const elements = model.built.elements.filter((item) => state.ui.showNonMetal || item.material === 'metal');
+    MC.view.setModel({ elements, dims: model.built.dims });
+    MC.view.setDimensionsVisible(state.ui.showDimensions);
+  }
+
+  // Набор динамических полей панели зависит от режима расстояний и числа полок.
+  function dynamicSignature(values) {
+    const gaps = values.individualGaps ? Math.max(0, Math.round(values.shelfCount) - 2) : 0;
+    return `${values.individualGaps ? 'i' : 's'}${gaps}`;
+  }
+
+  // Пересчёт после любого изменения параметров. При невалидном вводе модель
+  // остаётся прежней — «последняя валидная конфигурация» (002, разд. 6).
+  function update() {
+    const type = currentType();
+    const parsed = MC.params.parse(type, state.raw);
+    state.stale = !parsed.ok;
+    if (parsed.ok) state.values = parsed.values;
+    model = { built: type.build(state.values), detailing: type.detailing(state.values) };
+
+    // Панель перестраивается, только когда сменился набор динамических полей.
+    const signature = dynamicSignature(state.values);
+    if (signature !== builtSignature) {
+      builtSignature = signature;
+      MC.panel.build(type, state.raw, state.values);
+    }
+    MC.panel.showErrors(parsed.errors);
+    $('badge-stale').hidden = !state.stale;
+    $('badge-stale-table').hidden = !state.stale;
+    MC.table.render(model.detailing);
+    showModel();
+    updateTitle();
+    MC.menu.setEnabled('save', !state.stale);
+    MC.menu.setEnabled('save-as', !state.stale);
+    saveSession();
+  }
+
+  function onParamChange(code, value) {
+    if (state.raw[code] === value) return;
+    state.raw[code] = value;
+    state.dirty = true;
+    update();
+  }
+
+  // --- Конфигурации: открыть, сохранить, импорт, экспорт (004, разд. 3) ---------
+
+  function currentDocument() {
+    return MC.document.serialize(currentType(), state.name, state.values);
+  }
+
+  // Делает валидную конфигурацию текущей (после открытия, импорта или смены типа).
+  function adopt(typeId, values, name, savedId, dirty) {
+    state.typeId = typeId;
+    state.values = values;
+    state.raw = MC.document.toRaw(MC.types.get(typeId), values);
+    state.name = name;
+    state.savedId = savedId;
+    state.dirty = dirty;
+    MC.panel.build(currentType(), state.raw);
+    MC.menu.setTypes(MC.types.list(), state.typeId);
+    update();
+  }
+
+  // 004, F2: конфигурация, привязанная к записи, перезаписывает её; иначе — «Сохранить как».
+  function save() {
+    if (state.stale) return;
+    const record = state.savedId ? MC.savedConfigs.get(state.savedId) : null;
+    if (!record || record.doc.type !== state.typeId) return saveAs();
+
+    MC.savedConfigs.update(record.id, state.name, currentDocument());
+    state.dirty = false;
+    updateTitle();
+    saveSession();
+  }
+
+  function writeSaved(name) {
+    const doc = MC.document.serialize(currentType(), name, state.values);
+    const existing = MC.savedConfigs.findByName(name);
+    const record = existing ? MC.savedConfigs.update(existing.id, name, doc) : MC.savedConfigs.create(name, doc);
+    state.name = name;
+    state.savedId = record.id;
+    state.dirty = false;
+    MC.dialog.close();
+    updateTitle();
+    saveSession();
+  }
+
+  // 004, F3: имя + сохранение в браузер; «Экспорт в файл…» скачивает JSON (002, S3).
+  function saveAs() {
+    if (state.stale) return;
+
+    const input = el('input', 'text-input');
+    input.value = state.name;
+    const label = el('label', 'dialog-field', 'Имя конфигурации');
+    label.appendChild(input);
+    const notice = el('div', 'dialog-notice');
+    const error = el('p', 'dialog-error');
+    notice.hidden = true;
+    error.hidden = true;
+
+    const content = el('div');
+    content.append(label, notice, error);
+
+    const fail = (message) => {
+      error.textContent = message;
+      error.hidden = false;
+      input.classList.add('invalid');
+      input.focus();
+    };
+
+    const submit = () => {
+      const name = input.value.trim();
+      if (!name) return fail('Введите имя конфигурации.');
+      const existing = MC.savedConfigs.findByName(name);
+      if (existing && existing.id !== state.savedId) {
+        // Совпадение имени — запрос подтверждения перезаписи
+        return MC.dialog.askInline(notice, {
+          message: `Конфигурация «${name}» уже существует. Перезаписать её?`,
+          actionLabel: 'Перезаписать',
+          onAction: () => writeSaved(name),
+        });
+      }
+      writeSaved(name);
+    };
+
+    input.addEventListener('input', () => {
+      error.hidden = true;
+      input.classList.remove('invalid');
+      MC.dialog.hideNotice(notice);
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') submit();
+    });
+
+    MC.dialog.open({
+      title: 'Сохранить как',
+      content,
+      buttons: [
+        { label: 'Экспорт в файл…', pushLeft: true, onClick: () => exportFile(input.value.trim() || state.name) },
+        { label: 'Отмена', onClick: (close) => close() },
+        { label: 'Сохранить', primary: true, onClick: submit },
+      ],
+    });
+  }
+
+  function exportFile(name) {
+    const doc = MC.document.serialize(currentType(), name, state.values);
+    const blob = new Blob([JSON.stringify(doc, null, 2) + '\n'], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = el('a');
+    link.href = url;
+    link.download = `${(name || 'конструкция').replace(FORBIDDEN_IN_FILE_NAME, '_')}.json`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+    state.name = name;
+    state.dirty = false; // конфигурация сохранена в файл
+    MC.dialog.close();
+    updateTitle();
+    saveSession();
+  }
+
+  // 004, F1: список сохранённых конфигураций и импорт из файла (002, S2, S4).
+  function openOpenDialog() {
+    const list = el('div', 'config-list');
+    const notice = el('div', 'dialog-notice');
+    const error = el('p', 'dialog-error');
+    notice.hidden = true;
+    error.hidden = true;
+
+    const content = el('div');
+    content.append(el('p', 'dialog-text', 'Сохранённые конфигурации этого браузера:'), list, notice, error);
+
+    const fail = (message) => {
+      MC.dialog.hideNotice(notice);
+      error.textContent = message;
+      error.hidden = false;
+    };
+
+    const renderList = () => {
+      const records = MC.savedConfigs.list();
+      list.replaceChildren();
+      if (!records.length) {
+        list.appendChild(el('div', 'config-empty', 'Сохранённых конфигураций нет'));
+        return;
+      }
+      for (const record of records) {
+        const type = MC.types.get(record.doc.type);
+        const item = el('div', 'config-item' + (record.id === state.savedId ? ' current' : ''));
+        item.append(
+          el('span', 'config-name', record.name),
+          el('span', 'config-type', type ? type.title : String(record.doc.type)),
+          button('Открыть', 'btn btn-small', () => {
+            MC.dialog.hideNotice(notice);
+            error.hidden = true;
+            if (state.dirty) {
+              return MC.dialog.askInline(notice, {
+                message: 'Несохранённые изменения текущей конфигурации будут потеряны.',
+                actionLabel: 'Открыть',
+                onAction: () => openRecord(record),
+              });
+            }
+            openRecord(record);
+          }),
+          button('Удалить', 'btn btn-small', () => {
+            MC.dialog.hideNotice(notice);
+            error.hidden = true;
+            return MC.dialog.askInline(notice, {
+              message: `Удалить конфигурацию «${record.name}»?`,
+              actionLabel: 'Удалить',
+              onAction: () => removeRecord(record),
+            });
+          })
+        );
+        list.appendChild(item);
+      }
+    };
+
+    const openRecord = (record) => {
+      const type = MC.types.get(record.doc.type);
+      if (!type) return fail(`Тип конструкции «${record.doc.type}» не поддерживается.`);
+      const result = MC.document.deserialize(type, record.doc.params);
+      if (!result.ok) return fail(`Не удалось открыть конфигурацию: ${result.error}.`);
+      adopt(type.id, result.values, record.name, record.id, false);
+      MC.dialog.close();
+    };
+
+    const removeRecord = (record) => {
+      MC.savedConfigs.remove(record.id);
+      if (state.savedId === record.id) {
+        state.savedId = null; // конфигурация остаётся открытой, но больше не сохранена в браузере
+        saveSession();
+      }
+      renderList();
+    };
+
+    const acceptImport = (result) => {
+      adopt(result.type.id, result.values, result.name, null, true);
+      MC.dialog.close();
+    };
+
+    MC.dialog.open({
+      title: 'Открыть',
+      content,
+      buttons: [
+        { label: 'Импорт из файла…', pushLeft: true, onClick: () => $('file-import').click() },
+        { label: 'Отмена', onClick: (close) => close() },
+      ],
+      onClose: () => {
+        importDialog = null;
+      },
+    });
+    importDialog = {
+      fail,
+      notice,
+      accept: acceptImport,
+    };
+    renderList();
+  }
+
+  async function importFile(file) {
+    if (!importDialog) return;
+    const target = importDialog;
+
+    let text;
+    try {
+      text = await file.text();
+    } catch (error) {
+      return target.fail('Не удалось прочитать файл.');
+    }
+
+    const result = MC.document.parse(text);
+    if (!result.ok) return target.fail(result.error); // состояние приложения не меняется (004, S4)
+
+    if (state.dirty) {
+      return MC.dialog.askInline(target.notice, {
+        message: 'Несохранённые изменения текущей конфигурации будут потеряны.',
+        actionLabel: 'Заменить',
+        onAction: () => target.accept(result),
+      });
+    }
+    target.accept(result);
+  }
+
+  async function selectType(id) {
+    if (id === state.typeId) return;
+    const type = MC.types.get(id);
+    if (!type) return;
+    if (state.dirty) {
+      const ok = await MC.dialog.confirm({
+        title: 'Сменить тип конструкции',
+        message: 'Несохранённые изменения текущей конфигурации будут потеряны. Продолжить?',
+        okLabel: 'Продолжить',
+      });
+      if (!ok) return;
+    }
+    adopt(id, MC.params.parse(type, MC.params.defaults(type)).values, '', null, false);
+  }
+
+  function showAbout() {
+    const content = el('div', 'about');
+    content.append(
+      el('p', 'about-name', MC.meta.name),
+      el('p', 'about-version', `Версия ${MC.meta.version}`),
+      el('p', '', MC.meta.description),
+      el('p', 'about-note', MC.meta.offlineNote)
+    );
+    MC.dialog.open({
+      title: 'О программе',
+      content,
+      buttons: [{ label: 'ОК', primary: true, onClick: (close) => close() }],
+    });
+  }
+
+  // После выхода без сохранения следующий запуск открывает последнюю сохранённую
+  // версию конфигурации, а не отброшенные изменения.
+  function revertToSaved() {
+    const record = state.savedId ? MC.savedConfigs.get(state.savedId) : null;
+    const type = record ? MC.types.get(record.doc.type) : null;
+    const result = record && type ? MC.document.deserialize(type, record.doc.params) : null;
+    if (result && result.ok) {
+      adopt(record.doc.type, result.values, record.name, record.id, false);
+    } else {
+      MC.store.remove(SESSION_KEY);
+    }
+  }
+
+  // 004, F5
+  async function exitApp() {
+    if (state.dirty) {
+      const ok = await MC.dialog.confirm({
+        title: 'Выход',
+        message: 'Есть несохранённые изменения. Выйти без сохранения?',
+        okLabel: 'Выйти',
+      });
+      if (!ok) return;
+      revertToSaved();
+    }
+    window.close();
+    // Браузер может запретить закрыть вкладку, открытую вручную.
+    setTimeout(() => {
+      if (!window.closed) {
+        MC.dialog.alert({ title: 'Выход', message: 'Браузер не разрешил закрыть вкладку. Закройте её вручную.' });
+      }
+    }, 150);
+  }
+
+  function onMenuAction(action, payload) {
+    switch (action) {
+      case 'open':
+        return openOpenDialog();
+      case 'save':
+        return save();
+      case 'save-as':
+        return saveAs();
+      case 'print':
+        return window.print();
+      case 'exit':
+        return exitApp();
+      case 'about':
+        return showAbout();
+      case 'type':
+        return selectType(payload);
+    }
+  }
+
+  // --- Запуск -------------------------------------------------------------------
+
+  function init() {
+    loadState();
+
+    MC.dialog.init();
+    MC.menu.init($('menubar'), $('menu-types'), onMenuAction);
+    MC.panel.init($('type-params'), onParamChange);
+    MC.menu.setTypes(MC.types.list(), state.typeId);
+    MC.table.init($('materials-rows'), $('materials-totals'));
+    MC.layout.init(
+      {
+        sidebar: $('sidebar'),
+        resizer: $('panel-resizer'),
+        strip: $('side-strip'),
+        collapseButton: $('btn-collapse-panel'),
+        expandButton: $('btn-expand-panel'),
+        tableBody: $('materials-body'),
+        tableButton: $('btn-toggle-materials'),
+      },
+      (patch) => {
+        Object.assign(state.ui, patch);
+        MC.store.save(UI_KEY, state.ui);
+        MC.layout.apply(state.ui);
+      }
+    );
+    MC.layout.apply(state.ui);
+    MC.view.init($('view-canvas'));
+
+    $('btn-reset-view').addEventListener('click', () => MC.view.reset());
+
+    // Тумблеры «Общие настройки» (004, R2)
+    $('opt-dimensions').checked = state.ui.showDimensions;
+    $('opt-dimensions').addEventListener('change', (event) => {
+      state.ui.showDimensions = event.target.checked;
+      MC.store.save(UI_KEY, state.ui);
+      MC.view.setDimensionsVisible(state.ui.showDimensions);
+    });
+    $('opt-nonmetal').checked = state.ui.showNonMetal;
+    $('opt-nonmetal').addEventListener('change', (event) => {
+      state.ui.showNonMetal = event.target.checked;
+      MC.store.save(UI_KEY, state.ui);
+      showModel();
+    });
+
+    $('file-import').addEventListener('change', (event) => {
+      const file = event.target.files[0];
+      event.target.value = ''; // тот же файл можно выбрать снова
+      if (file) importFile(file);
+    });
+
+    update();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>

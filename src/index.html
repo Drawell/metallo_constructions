@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Металлоконструкции</title>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/print.css">
+</head>
+<body>
+  <div class="app">
+    <!-- @include html/menubar.html -->
+    <div class="workspace">
+      <main class="main">
+        <section class="viewport" id="viewport">
+          <canvas id="view-canvas"></canvas>
+          <div class="badge-stale" id="badge-stale" hidden>Конфигурация неактуальна — исправьте выделенные поля</div>
+          <button type="button" class="btn view-reset" id="btn-reset-view">Сброс вида</button>
+        </section>
+        <!-- @include html/materials.html -->
+      </main>
+      <div class="sidebar-resizer" id="panel-resizer" title="Изменить ширину панели"></div>
+      <!-- @include html/sidebar.html -->
+      <div class="side-strip" id="side-strip" hidden>
+        <button type="button" class="icon-btn" id="btn-expand-panel" title="Развернуть панель" aria-label="Развернуть панель">›</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialog-overlay" id="dialog-overlay" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+      <div class="dialog-header">
+        <span id="dialog-title"></span>
+        <button type="button" class="icon-btn" id="dialog-close" title="Закрыть" aria-label="Закрыть">×</button>
+      </div>
+      <div class="dialog-body" id="dialog-body"></div>
+      <div class="dialog-footer" id="dialog-footer"></div>
+    </div>
+  </div>
+  <input type="file" id="file-import" accept=".json,application/json" hidden>
+
+  <script src="js/meta.js"></script>
+  <script src="js/core/dom.js"></script>
+  <script src="js/core/vec.js"></script>
+  <script src="js/core/catalog.js"></script>
+  <script src="js/core/geometry.js"></script>
+  <script src="js/core/params.js"></script>
+  <script src="js/core/store.js"></script>
+  <script src="js/core/configs.js"></script>
+  <script src="js/types/registry.js"></script>
+  <script src="js/types/rack.js"></script>
+  <script src="js/core/document.js"></script>
+  <script src="js/view/bsp.js"></script>
+  <script src="js/view/scene.js"></script>
+  <script src="js/view/renderer.js"></script>
+  <script src="js/ui/dialogs.js"></script>
+  <script src="js/ui/menu.js"></script>
+  <script src="js/ui/panel.js"></script>
+  <script src="js/ui/table.js"></script>
+  <script src="js/ui/layout.js"></script>
+  <script src="js/ui/app.js"></script>
+</body>
+</html>

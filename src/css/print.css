@@ -1,0 +1,24 @@
+/* Печатная версия (004-ui.md, F4): вид конструкции и таблица материалов;
+   меню и правая панель не печатаются. */
+
+@media print {
+  @page { margin: 12mm; }
+
+  html, body { height: auto; }
+  body { min-width: 0; }
+
+  .menubar, .sidebar, .sidebar-resizer, .side-strip,
+  .view-reset, .badge-stale, .badge-inline, .dialog-overlay,
+  .materials-header .icon-btn { display: none !important; }
+
+  .app, .workspace, .main { display: block; height: auto; }
+  .viewport { background: #fff; border: 0; }
+  /* Пропорции картинки сохраняются независимо от печатаемой ширины */
+  #view-canvas { width: 100%; height: auto; }
+
+  .materials { border-top: 2px solid #000; break-inside: avoid; }
+  .materials-header { padding: 8px 0 4px; }
+  .materials .materials-body { display: block !important; max-height: none; overflow: visible; }
+  .materials-table th { position: static; }
+  .materials-table tfoot td { background: #f0f0f0; }
+}
