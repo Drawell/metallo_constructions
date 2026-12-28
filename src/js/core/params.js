@@ -5,6 +5,8 @@
 // списки, JSON и хранилище. Параметры могут быть динамическими: их набор
 // зависит от значений (type.dynamicParams(values)), и условно видимыми
 // (param.visibleIf(values)) — скрытое поле не проверяется и не мешает модели.
+// Связанные параметры пересобирает тип (type.rebalance): например общая высота
+// складывается из расстояний между полками.
 (function () {
   'use strict';
 
@@ -77,29 +79,45 @@
     return hidden ? { value: Number(param.def) } : { error };
   }
 
-  // Возвращает { ok, values, errors }, где errors — код параметра → текст ошибки.
-  function parse(type, raw) {
+  // Возвращает { ok, values, errors, patch }, где errors — код параметра → текст
+  // ошибки, patch — правка введённых значений от пересборки связанных параметров
+  // (код → строка). Сам raw не изменяется: patch применяет вызывающий код.
+  // context — необязательные { changed, base }: код параметра, который менял
+  // пользователь, и значения на момент начала ввода в него. Без context (чтение
+  // из хранилища) пересборка идёт от независимых параметров к зависимым.
+  function parse(type, raw, context) {
     const values = {};
     const errors = {};
-    let ok = true;
 
-    const run = (param) => {
-      const rawValue = raw[param.code];
-      const text = rawValue === undefined || rawValue === null ? '' : String(rawValue);
+    const run = (param, text) => {
       const hidden = param.visibleIf ? !param.visibleIf(values) : false;
       const result = parseOne(param, text, hidden);
-      if (result.error) {
-        errors[param.code] = result.error;
-        ok = false;
-      } else {
+      if (result.error) errors[param.code] = result.error;
+      else {
         values[param.code] = result.value;
+        delete errors[param.code]; // повторный разбор после пересборки снимает ошибку
       }
     };
+    const entered = (param) => {
+      const value = raw[param.code];
+      return value === undefined || value === null ? '' : String(value);
+    };
 
-    for (const param of allParams(type)) run(param);
+    const staticList = allParams(type);
+    for (const param of staticList) run(param, entered(param));
     // Динамические параметры разбираются после статических: их набор зависит от значений.
-    if (type.dynamicParams) for (const param of type.dynamicParams(values)) run(param);
+    const dynamicList = type.dynamicParams ? type.dynamicParams(values) : [];
+    for (const param of dynamicList) run(param, entered(param));
 
+    // Пересборка связанных параметров: правка разбирается заново.
+    const patch = type.rebalance ? type.rebalance(values, context) : null;
+    if (patch) {
+      for (const param of staticList.concat(dynamicList)) {
+        if (Object.prototype.hasOwnProperty.call(patch, param.code)) run(param, String(patch[param.code]));
+      }
+    }
+
+    let ok = Object.keys(errors).length === 0;
     // Межполевые правила типа (например 003, V4–V5) — только когда каждое поле разбирается.
     if (ok) {
       const extra = type.validate ? type.validate(values) : null;
@@ -111,7 +129,7 @@
       }
     }
 
-    return { ok, values, errors };
+    return { ok, values, errors, patch };
   }
 
   MC.params = { allParams, paramList, isNumeric, defaults, parseNumber, toNumber, parse };

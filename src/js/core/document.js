@@ -56,6 +56,8 @@
 
   // Читает значение параметра из params документа в «введённую» строку.
   // Явное приведение: в JSON число может быть записано и строкой ("1200").
+  // Числа записываются так, как они хранятся в приложении: без «хвоста» двоичной
+  // арифметики — 1900.005 приходит строкой "1900.005", а не "1900.0049999999999".
   function readRaw(docParams, param) {
     const value = get(docParams, pathOf(param));
     if (MC.params.isNumeric(param)) {
@@ -85,7 +87,9 @@
       const code = Object.keys(parsed.errors)[0];
       return { ok: false, error: `недопустимое значение параметра «${titleOf(type, code)}»: ${parsed.errors[code]}` };
     }
-    return { ok: true, values: parsed.values, raw };
+    // Пересчитанные связанные параметры (общая высота складывается из расстояний
+    // между полками) попадают и в введённые значения.
+    return { ok: true, values: parsed.values, raw: parsed.patch ? { ...raw, ...parsed.patch } : raw };
   }
 
   // Разбирает текст JSON-файла. Возвращает { ok, type, values, raw, name } или { ok: false, error }.

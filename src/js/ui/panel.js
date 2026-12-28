@@ -28,7 +28,8 @@
   function makeField(param, value) {
     if (param.type === 'boolean') return makeToggle(param, value);
 
-    const field = el('div', 'field' + (param.type === 'select' ? ' field-wide' : ''));
+    // wide — поле во всю ширину панели (блок расстояний между полками)
+    const field = el('div', 'field' + (param.wide || param.type === 'select' ? ' field-wide' : ''));
     const label = el('label', '', param.title);
     const control = el('div', 'field-control');
     const error = el('div', 'field-error');
@@ -64,10 +65,15 @@
   }
 
   function build(type, raw, values) {
+    // Поле в фокусе пересоздаётся вместе с панелью — фокус и каретка возвращаются в него
+    const active = document.activeElement;
+    const focused = active && container.contains(active) ? active.dataset.code : null;
+
     fields = {};
     container.replaceChildren();
 
-    // Динамические параметры (например поля по парам полок) добавляются в свою секцию.
+    // Динамические параметры (например поля «Полка N») вставляются в свою секцию,
+    // до параметра insertBefore (если он есть среди видимых полей группы).
     const dynamic = new Map();
     if (type.dynamicParams && values) {
       for (const param of type.dynamicParams(values)) {
@@ -81,13 +87,38 @@
       const section = el('div', 'param-group');
       const grid = el('div', 'param-grid');
       section.appendChild(el('h4', 'param-group-title', group.title));
+
+      const nodes = [];
       for (const param of group.params) {
         if (param.visibleIf && values && !param.visibleIf(values)) continue; // скрытое поле не рисуется
-        grid.appendChild(makeField(param, raw[param.code]));
+        nodes.push({ param });
       }
-      for (const param of dynamic.get(group.id) || []) grid.appendChild(makeField(param, raw[param.code]));
+      for (const param of dynamic.get(group.id) || []) {
+        const at = param.insertBefore ? nodes.findIndex((node) => node.param.code === param.insertBefore) : -1;
+        if (at === -1) nodes.push({ param });
+        else nodes.splice(at, 0, { param });
+      }
+      for (const node of nodes) grid.appendChild(makeField(node.param, raw[node.param.code]));
+
       section.appendChild(grid);
       container.appendChild(section);
+    }
+
+    if (focused && fields[focused]) {
+      const input = fields[focused].input;
+      input.focus();
+      // каретка — в конец текстового поля; у флажка и списка выделения нет,
+      // и вызов setSelectionRange на них бросает исключение
+      if (input.type === 'text') input.setSelectionRange(input.value.length, input.value.length);
+    }
+  }
+
+  // Подставляет пересчитанные значения связанных параметров в их поля. Поле в фокусе
+  // не трогается — его значение вводит пользователь.
+  function setValues(patch) {
+    for (const code of Object.keys(patch)) {
+      const input = fields[code] && fields[code].input;
+      if (input && input !== document.activeElement && input.value !== patch[code]) input.value = patch[code];
     }
   }
 
@@ -104,18 +135,28 @@
     }
   }
 
-  function init(element, handler) {
+  // handlers: change(code, value) — изменилось значение параметра; focus() / blur() —
+  // пользователь вошёл в поле параметра / покинул его.
+  function init(element, handlers) {
     container = element;
-    onChange = handler;
+    onChange = handlers.change;
+
+    const fieldOf = (target) => target.closest('[data-code]');
 
     const report = (target) => {
-      const input = target.closest('[data-code]');
+      const input = fieldOf(target);
       if (!input) return;
       onChange(input.dataset.code, input.type === 'checkbox' ? (input.checked ? 'true' : 'false') : input.value);
     };
 
     container.addEventListener('input', (event) => report(event.target));
     container.addEventListener('change', (event) => report(event.target));
+    container.addEventListener('focusin', (event) => {
+      if (fieldOf(event.target)) handlers.focus();
+    });
+    container.addEventListener('focusout', (event) => {
+      if (fieldOf(event.target)) handlers.blur();
+    });
 
     // Стрелки вверх/вниз меняют числовое значение на шаг поля.
     container.addEventListener('keydown', (event) => {
@@ -130,5 +171,5 @@
     });
   }
 
-  MC.panel = { init, build, showErrors };
+  MC.panel = { init, build, setValues, showErrors };
 })();

@@ -24,7 +24,8 @@
   };
   let model = null; // геометрия и деталировка последней валидной конфигурации
   let importDialog = null; // открытый диалог «Открыть» — приёмник результатов импорта
-  let builtSignature = null; // набор динамических полей, по которому построена панель
+  let builtSignature = null; // состав видимых полей, по которому построена панель
+  let editBase = null; // значения на момент входа в поле (пока поле в фокусе)
 
   function currentType() {
     return MC.types.get(state.typeId);
@@ -89,27 +90,45 @@
     MC.view.setDimensionsVisible(state.ui.showDimensions);
   }
 
-  // Набор динамических полей панели зависит от режима расстояний и числа полок.
-  function dynamicSignature(values) {
-    const gaps = values.individualGaps ? Math.max(0, Math.round(values.shelfCount) - 2) : 0;
-    return `${values.individualGaps ? 'i' : 's'}${gaps}`;
+  // Панель перестраивается, только когда меняется состав видимых полей: появляются
+  // или исчезают условные и динамические параметры.
+  function fieldSignature(type, values) {
+    return MC.params.paramList(type, values)
+      .filter((param) => !param.visibleIf || param.visibleIf(values))
+      .map((param) => param.code)
+      .join(',');
   }
 
-  // Пересчёт после любого изменения параметров. При невалидном вводе модель
-  // остаётся прежней — «последняя валидная конфигурация» (002, разд. 6).
-  function update() {
+  // Пока поле в фокусе, связанные параметры пересчитываются от значений на момент
+  // входа в него: при наборе высоты символ за символом каждое промежуточное значение
+  // применяется к исходным расстояниям, а не к результату предыдущего символа.
+  function onFieldFocus() {
+    editBase = { ...state.values };
+  }
+
+  function onFieldBlur() {
+    editBase = null;
+  }
+
+  // Пересчёт после любого изменения параметров; changed — код параметра, который
+  // менял пользователь. При невалидном вводе модель остаётся прежней — «последняя
+  // валидная конфигурация» (002, разд. 6).
+  function update(changed) {
     const type = currentType();
-    const parsed = MC.params.parse(type, state.raw);
+    if (type.completeRaw) type.completeRaw(state.raw, state.values, changed);
+    const parsed = MC.params.parse(type, state.raw, changed ? { changed, base: editBase || state.values } : undefined);
     state.stale = !parsed.ok;
+    // Пересчитанные связанные параметры становятся введёнными значениями
+    if (parsed.patch) Object.assign(state.raw, parsed.patch);
     if (parsed.ok) state.values = parsed.values;
     model = { built: type.build(state.values), detailing: type.detailing(state.values) };
 
-    // Панель перестраивается, только когда сменился набор динамических полей.
-    const signature = dynamicSignature(state.values);
+    const signature = fieldSignature(type, state.values);
     if (signature !== builtSignature) {
       builtSignature = signature;
       MC.panel.build(type, state.raw, state.values);
     }
+    if (parsed.patch) MC.panel.setValues(parsed.patch);
     MC.panel.showErrors(parsed.errors);
     $('badge-stale').hidden = !state.stale;
     $('badge-stale-table').hidden = !state.stale;
@@ -125,7 +144,7 @@
     if (state.raw[code] === value) return;
     state.raw[code] = value;
     state.dirty = true;
-    update();
+    update(code);
   }
 
   // --- Конфигурации: открыть, сохранить, импорт, экспорт (004, разд. 3) ---------
@@ -459,7 +478,7 @@
 
     MC.dialog.init();
     MC.menu.init($('menubar'), $('menu-types'), onMenuAction);
-    MC.panel.init($('type-params'), onParamChange);
+    MC.panel.init($('type-params'), { change: onParamChange, focus: onFieldFocus, blur: onFieldBlur });
     MC.menu.setTypes(MC.types.list(), state.typeId);
     MC.table.init($('materials-rows'), $('materials-totals'));
     MC.layout.init(
